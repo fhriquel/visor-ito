@@ -664,6 +664,11 @@ body.walking #btnWalk{background:var(--top);color:#fff}
 .upop .pflist button:hover{border-color:#0072B2}
 .upop .pflist button span{font-size:12px;color:var(--ink3)}
 .upop .pfbtn{white-space:nowrap}
+
+.lvlbar{position:absolute;left:14px;top:50%;transform:translateY(-50%);z-index:5;display:flex;flex-direction:column;align-items:center;gap:8px;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:12px;padding:10px 8px;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+.lvlbar .lt{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+.lvlbar input{writing-mode:vertical-lr;direction:rtl;width:28px;height:220px;accent-color:#0072B2;cursor:pointer}
+.lvlbar .lv{font-size:12px;font-weight:600;max-width:84px;text-align:center;line-height:1.2}
 </style>
 </head>
 <body>
@@ -703,6 +708,7 @@ body.walking #btnWalk{background:var(--top);color:#fff}
       <div class="wkh">W A S D o flechas: caminar · arrastra: mirar · Q / E: bajar / subir de nivel · Shift: rápido · rueda: avanzar · Esc: salir</div>
     </div>
     <div class="wkpad" id="wkPad"><button data-mv="f:1">▲</button><button data-mv="s:-1">◀</button><button data-mv="f:-1">▼</button><button data-mv="s:1">▶</button><button data-mv="u:1">⤒</button><button data-mv="u:-1">⤓</button></div>
+    <div class="lvlbar" id="lvlBar"><span class="lt">Nivel</span><input type="range" id="lvlRange" min="0" max="7" step="1" value="7" orient="vertical"><span class="lv" id="lvlLab">Todo</span></div>
     <div class="hint3d" id="hint3d">Haz clic en un elemento para abrir su ficha de recepción</div>
     <details class="legend" open>
       <summary id="legendTitle">Estado en la semana</summary>
@@ -1396,7 +1402,7 @@ function hit(ev) {
 /* ======================================================= RECORRIDO INTERIOR (primera persona) */
 const lvlAt = y => { let k = 0; for (let i = 0; i < LVLY.length; i++) if (y >= LVLY[i] - 0.05) k = i; return k; };
 function walkSetLvl(l, jump = true) {
-  WK.lvl = l; maxLvl = l; $('selPiso').value = String(l); $('wkLvl').value = String(l);
+  WK.lvl = l; maxLvl = l; $('selPiso').value = String(l); if (typeof lvlSync === 'function') lvlSync(); $('wkLvl').value = String(l);
   if (jump) camera.position.y = LVLY[l] + 1.65;
   applyVisual();
 }
@@ -2189,7 +2195,10 @@ $('chkDesp').addEventListener('change', e => { despiece = e.target.checked; appl
 $('rngExpl').addEventListener('input', e => { explode = +e.target.value / 100; applyVisual(); });
 $('rngExpl').addEventListener('change', () => { if (selId) focusEl(selId); });
 $('selPiso').innerHTML = `<option value="99">todos los niveles</option>` + LVLNAMES.map((n, i) => `<option value="${i}">hasta ${n.toLowerCase()}</option>`).join('');
-$('selPiso').addEventListener('change', e => { if (WK.on && +e.target.value < 99) return walkSetLvl(+e.target.value); maxLvl = +e.target.value; applyVisual(); });
+function lvlSync() { const r = $('lvlRange'); if (!r) return; const n = LVLNAMES.length; r.max = n; r.value = maxLvl >= 99 ? n : maxLvl; $('lvlLab').textContent = maxLvl >= 99 ? 'Edificio completo' : 'Hasta ' + LVLNAMES[maxLvl]; }
+$('lvlRange').addEventListener('input', e => { const v = +e.target.value, n = LVLNAMES.length, l = v >= n ? 99 : v; if (WK.on && l < 99) return walkSetLvl(l); maxLvl = l; $('selPiso').value = String(l); lvlSync(); applyVisual(); });
+setTimeout(lvlSync, 0);
+$('selPiso').addEventListener('change', e => { setTimeout(lvlSync, 0); if (WK.on && +e.target.value < 99) return walkSetLvl(+e.target.value); maxLvl = +e.target.value; applyVisual(); });
 function setWeek(w) { const nw = Math.max(1, Math.min(maxWeek(), w)); if (nw !== W) { obsOpen = null; bulkObs = false; } W = nw; if (selId && !PROG && !soloSel && S.els[selId].start > W && !S.els[selId].units.some(un => un.subs.some(x => x.h.length))) { closeFrente(); } renderAll(); }
 $('btnPrev').onclick = () => setWeek(W - 1); $('btnNext').onclick = () => setWeek(W + 1); $('btnToday').onclick = () => setWeek(todayWeek());
 $('strip').addEventListener('click', e => { const c = e.target.closest('.wcell'); if (c) setWeek(+c.dataset.w); });
