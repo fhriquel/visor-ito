@@ -703,6 +703,10 @@ html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}
 .lvlbar .lt{border:0;background:none;padding:2px 4px;cursor:pointer;font-family:inherit}
 .lvlbar.fold input,.lvlbar.fold .lv{display:none}
 .lvlbar.fold{padding:6px 8px}
+
+.card .cprot{margin-top:6px;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.card .cpi{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink2);border:1px dashed #8a929b;border-radius:8px;padding:4px 8px;background:#fafbfc}
+.card .cpb{font-size:12px;padding:4px 8px}
 </style>
 </head>
 <body>
@@ -937,7 +941,7 @@ function applyDoc(d) {
   const e = S.els[d.f]; if (!e) return; const un = e.units[d.u]; if (!un) return;
   un.subs.forEach(s => { s.h = []; }); un.prot = [];
   for (const r of d.h || []) {
-    if (r.i === -1 && r.st === 'prot') { if (Array.isArray(r.p) && r.p.length) un.prot.push({ p: r.p.map(String), ...(Array.isArray(r.pt) ? { pt: r.pt.map(v => String(v || '').slice(0, 30)) } : {}), w: r.w || 1, ...(r.n ? { n: String(r.n) } : {}), ...(r.by ? { by: r.by } : {}), ...(r.at ? { at: r.at } : {}) }); continue; }
+    if (r.i === -1 && r.st === 'prot') { if (Array.isArray(r.p) && r.p.length) un.prot.push({ ...(Number.isInteger(r.s) ? { s: r.s } : {}), p: r.p.map(String), ...(Array.isArray(r.pt) ? { pt: r.pt.map(v => String(v || '').slice(0, 30)) } : {}), w: r.w || 1, ...(r.n ? { n: String(r.n) } : {}), ...(r.by ? { by: r.by } : {}), ...(r.at ? { at: r.at } : {}) }); continue; }
     const s = un.subs[r.i]; if (!s || !['rev', 'obs', 'ok', 'pend'].includes(r.st) || !(r.w >= 1)) continue;
     const x = { st: r.st, w: r.w }; if (r.n) x.n = String(r.n); if (r.by) x.by = r.by; if (r.at) x.at = r.at; if (Array.isArray(r.p)) { const ph = r.p.filter(v => typeof v === 'string' && (/^(g:|q:)?[A-Za-z0-9_-]{8,80}$/.test(v) || v.startsWith('data:image/'))); if (ph.length) { x.p = ph; if (Array.isArray(r.pt)) x.pt = r.pt.slice(0, ph.length).map(v => String(v || '').slice(0, 30)); } } s.h.push(x);
   }
@@ -1693,7 +1697,9 @@ function unitCards(id, u) {
     else if (eff === 'ok') acts = `<div class="r">${edit}${B('xobsopen', 'ghost', 'Reabrir')}</div>`;
     else { acts = `<div class="r">${B('xobsopen', 'obs', 'Observar')}${B('xok', 'ok', '✓ Dar OK')}</div>`; const ex = []; if (eff === 'pend') ex.push(B('xrev', 'ghost', 'Marcar entregado')); if (r) ex.push(B('xundo', 'ghost', 'Deshacer')); if (edit) ex.unshift(edit); if (ex.length) acts += `<div class="r">${ex.join('')}</div>`; }
     const of = false ? `<div class="oform"><textarea id="obsTxt" placeholder="Describe la observación…"></textarea><div class="r"><button class="b ghost" data-act="xobscancel">Cancelar</button><button class="b obs" data-act="xobssave" data-i="${i}">Registrar observación</button></div></div>` : '';
-    return `<div class="card e-${ecls}${i === nextI ? ' next' : ''}"><div class="num">${eff === 'ok' ? '✓' : i + 1}</div><div class="cbody"><div class="cname">${esc(subName(id, i))}</div>${badge}${author}${note}${of}</div><div class="cact">${acts}</div></div>`;
+    const PR = (un.prot || []).map((x, k) => ({ ...x, k })).filter(x => x.s === i);
+    const prot = `<div class="cprot">${PR.map(x => `<div class="cpi"><span>📄 Protocolo · sem ${x.w}${x.by ? ' · ' + esc(who(x.by)) : ''}</span>${thumbs(x.p, 40, x.pt)}<button class="b ghost xdel" data-act="protdel" data-id="${id}" data-u="${u}" data-k="${x.k}" title="Eliminar protocolo">🗑</button></div>`).join('')}${B('protadd', 'ghost cpb', PR.length ? '📄 + Otro protocolo' : '📄 Foto protocolo firmado')}</div>`;
+    return `<div class="card e-${ecls}${i === nextI ? ' next' : ''}"><div class="num">${eff === 'ok' ? '✓' : i + 1}</div><div class="cbody"><div class="cname">${esc(subName(id, i))}</div>${badge}${author}${note}${of}${prot}</div><div class="cact">${acts}</div></div>`;
   }).join('');
   ensureNames(ids);
   return cards;
@@ -1727,14 +1733,14 @@ function renderSide() {
 }
 let popHist = false;
 function protHtml(id, u, lk) {
-  const P = S.els[id].units[u].prot || [];
-  return `<div class="pprot"><div class="pph"><div><b>📄 Protocolo firmado</b><span>Respaldo del protocolo en papel · no cambia el estado de recepción</span></div><button class="b" data-act="protadd" data-id="${id}" data-u="${u}"${lk ? ' disabled' : ''}>📷 Agregar foto</button></div>
-    ${P.length ? P.map((x, k) => `<div class="ppi"><div class="ppm">Sem ${x.w}${x.by ? ' · ' + esc(who(x.by)) : ''}${x.at ? ' · ' + fmtTS(x.at) : ''}${x.n ? `<div class="inote">${esc(x.n)}</div>` : ''}</div>${thumbs(x.p, 54, x.pt)}<button class="b ghost xdel" data-act="protdel" data-id="${id}" data-u="${u}" data-k="${k}">🗑</button></div>`).join('') : '<div class="ppe">Sin protocolo adjunto.</div>'}</div>`;
+  const P = (S.els[id].units[u].prot || []).map((x, k) => ({ ...x, k })).filter(x => !Number.isInteger(x.s)); if (!P.length) return '';
+  return `<div class="pprot"><div class="pph"><div><b>📄 Protocolos sin partida asignada</b><span>Cargados antes de separar por partida</span></div></div>
+    ${P.map(x => `<div class="ppi"><div class="ppm">Sem ${x.w}${x.by ? ' · ' + esc(who(x.by)) : ''}${x.at ? ' · ' + fmtTS(x.at) : ''}${x.n ? `<div class="inote">${esc(x.n)}</div>` : ''}</div>${thumbs(x.p, 54, x.pt)}<button class="b ghost xdel" data-act="protdel" data-id="${id}" data-u="${u}" data-k="${x.k}">🗑</button></div>`).join('')}</div>`;
 }
-function protAdd(id, u) {
-  const nm = uName(id, u);
-  recordBox({ ctx: { id, units: [u], i: null, st: 'Protocolo', prot: true }, title: `Protocolo firmado · ${nm}\nFotografía el protocolo en papel. Queda como respaldo y no cambia el estado de recepción.`, yes: 'Guardar protocolo', optText: true, needPhoto: true, multi: 1, autoCam: true, stamp: `PROTOCOLO · ${nm}\n${DEF[id].short}` },
-    ({ text, photos }) => actUnits(id, [u], un => { const x = { p: photos.map(p => p.id), w: RW(), at: new Date().toISOString() }; const pt = photos.map(p => p.t || ''); if (pt.some(Boolean)) x.pt = pt; if (text) x.n = text; if (STORE.me) x.by = STORE.me; (un.prot = un.prot || []).push(x); }, `Protocolo guardado · ${nm}`));
+function protAdd(id, u, si) {
+  const nm = uName(id, u), pn = Number.isInteger(si) ? subName(id, si) : '';
+  recordBox({ ctx: { id, units: [u], i: Number.isInteger(si) ? si : null, st: 'Protocolo', prot: true }, title: `Protocolo firmado${pn ? ' · ' + pn : ''} · ${nm}\nFotografía el protocolo en papel. Queda como respaldo y no cambia el estado de recepción.`, yes: 'Guardar protocolo', optText: true, needPhoto: true, multi: 1, autoCam: true, stamp: `PROTOCOLO${pn ? ' · ' + pn.toUpperCase() : ''} · ${nm}\n${DEF[id].short}` },
+    ({ text, photos }) => actUnits(id, [u], un => { const x = { ...(Number.isInteger(si) ? { s: si } : {}), p: photos.map(p => p.id), w: RW(), at: new Date().toISOString() }; const pt = photos.map(p => p.t || ''); if (pt.some(Boolean)) x.pt = pt; if (text) x.n = text; if (STORE.me) x.by = STORE.me; (un.prot = un.prot || []).push(x); }, `Protocolo guardado${pn ? ' · ' + pn : ''} · ${nm}`));
 }
 const FCAT = [['fund', 'Fundaciones', ['zap', 'cim']], ['muro', 'Muros', ['muro']], ['col', 'Pilares', ['col']], ['viga', 'Vigas', ['viga']], ['losa', 'Losas', ['losa', 'deck']], ['met', 'Estructura metálica', ['scol', 'sbeam']], ['memb', 'Impermeabilización', ['memb']], ['otro', 'Pintura, cubierta y fachada', ['coat', 'panel', 'roof', 'glass']]];
 const FIND = { open: false, cat: '', lvl: '', q: '' };
@@ -2132,7 +2138,7 @@ function photoMeta(ctx, t) {
   if (!ctx || !DEF[ctx.id]) return null;
   const d = DEF[ctx.id], dt = new Date(t || Date.now()), p2 = n => String(n).padStart(2, '0');
   const fecha = `${dt.getFullYear()}-${p2(dt.getMonth() + 1)}-${p2(dt.getDate())}`, hora = `${p2(dt.getHours())}.${p2(dt.getMinutes())}.${p2(dt.getSeconds())}`;
-  return { nivel: GL[d.g], frente: d.title, elementos: ctx.units.map(u => uName(ctx.id, u)), fecha, nombre: ctx.prot ? `Protocolo · ${ctx.units.map(u => uName(ctx.id, u)).join(', ')} · ${fecha} ${hora}.jpg` : `${fecha} ${hora} · ${ctx.i == null ? 'Frente completo' : subName(ctx.id, ctx.i)} · ${ctx.st}.jpg` };
+  return { nivel: GL[d.g], frente: d.title, elementos: ctx.units.map(u => uName(ctx.id, u)), fecha, nombre: ctx.prot ? `Protocolo${ctx.i != null ? ' ' + subName(ctx.id, ctx.i) : ''} · ${ctx.units.map(u => uName(ctx.id, u)).join(', ')} · ${fecha} ${hora}.jpg` : `${fecha} ${hora} · ${ctx.i == null ? 'Frente completo' : subName(ctx.id, ctx.i)} · ${ctx.st}.jpg` };
 }
 const blobToDataURL = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
 async function storePhoto(blob, meta) {
@@ -2229,7 +2235,7 @@ document.addEventListener('click', e => {
     case 'ffind': FIND.open = !FIND.open; if (FIND.open && !FIND.cat) { const k = (DEF[pop.id].units[pop.u] || [])[1]; const c = FCAT.find(x => x[2].includes(k)); FIND.cat = c ? c[0] : ''; FIND.lvl = DEF[pop.id].g; } renderPop(); break;
     case 'fcat': FIND.cat = b.dataset.c; FIND.q = ''; renderPop(); break;
     case 'fpick': pop = { id: b.dataset.id, u: +b.dataset.u }; FIND.open = false; FIND.q = ''; renderPop(); applyVisual(); $('upop').scrollTop = 0; break;
-    case 'protadd': protAdd(b.dataset.id, +b.dataset.u); break;
+    case 'protadd': protAdd(b.dataset.id, +b.dataset.u, b.dataset.i != null && b.dataset.i !== '' ? +b.dataset.i : null); break;
     case 'protdel': { if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = '⚠ ¿Eliminar? Toca otra vez'; b.style.color = '#b3262b'; break; } const k = +b.dataset.k; actUnits(b.dataset.id, [+b.dataset.u], un => { un.prot.splice(k, 1); }, 'Protocolo eliminado'); break; }
     case 'pfocus': { const { id: pid, u: pu } = pop; pop = null; renderPop(); if (selId !== pid) openFrente(pid, { fromModel: true }); unitSel = new Set([pu]); applyVisual(); renderSide(); focusUnit(pid, pu); break; }
     case 'lmode': listAll = b.dataset.f === '1'; renderSide(); break;
