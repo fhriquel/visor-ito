@@ -667,8 +667,15 @@ body.walking #btnWalk{background:var(--top);color:#fff}
 
 .lvlbar{position:absolute;left:14px;top:50%;transform:translateY(-50%);z-index:5;display:flex;flex-direction:column;align-items:center;gap:8px;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:12px;padding:10px 8px;box-shadow:0 4px 14px rgba(0,0,0,.12)}
 .lvlbar .lt{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
-.lvlbar input{writing-mode:vertical-lr;direction:rtl;width:28px;height:220px;accent-color:#0072B2;cursor:pointer}
+.lvlbar input{writing-mode:vertical-lr;direction:rtl;width:28px;height:300px;accent-color:#0072B2;cursor:pointer}
 .lvlbar .lv{font-size:12px;font-weight:600;max-width:84px;text-align:center;line-height:1.2}
+
+.app.only3d{grid-template-columns:minmax(0,1fr)!important}
+.app.only3d .side{display:none!important}
+@media (max-width:900px){.app.only3d{grid-template-rows:auto calc(100vh - 64px)!important}}
+
+.lvlbar .lv small{display:block;font-weight:400;color:var(--ink3);font-size:11px;margin-top:2px}
+.lvlbar{max-width:120px}
 </style>
 </head>
 <body>
@@ -700,6 +707,7 @@ body.walking #btnWalk{background:var(--top);color:#fff}
       <label class="chip desp"><input type="checkbox" id="chkDesp"> Despiece</label>
       <label class="chip" id="explWrap" hidden>Separar capas <input type="range" id="rngExpl" min="0" max="100" value="60"> <span id="explHint" style="color:var(--ink3)"></span></label>
       <button class="chip btnc" id="btnWalk" title="Recorrer por dentro en primera persona">🚶 Recorrer</button>
+      <button class="chip btnc" id="btnPanel" title="Mostrar u ocultar el panel de resumen">📊 Mostrar panel</button>
       <button class="chip btnc" id="btnFocus" hidden>⌖ Enfocar</button>
       <button class="chip btnc" id="btnSolo" hidden>◑ Solo este frente</button>
     </div>
@@ -1393,7 +1401,7 @@ function hit(ev) {
   ptr.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ptr, camera);
   const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
-  const hits = ray.intersectObjects(PICK.filter(m => m.count > 0), false).filter(h => shown(h.object) && h.instanceId != null && h.instanceId < h.object.count);
+  const hits = ray.intersectObjects(PICK.filter(m => m.count > 0), false).filter(h => (CUT.y == null || h.point.y <= CUT.y + 0.01) && shown(h.object) && h.instanceId != null && h.instanceId < h.object.count);
   if (!hits.length) return null;
   const pref = hits.find(h => h.object.userData.fid === selId) || hits.find(h => h.object.material !== M_FAINT) || hits[0];
   return { fid: pref.object.userData.fid, u: pref.object.userData.map[pref.instanceId] };
@@ -2194,11 +2202,26 @@ $('chkFuture').addEventListener('change', e => { showFuture = e.target.checked; 
 $('chkDesp').addEventListener('change', e => { despiece = e.target.checked; applyVisual(); if (despiece && selId) focusEl(selId); });
 $('rngExpl').addEventListener('input', e => { explode = +e.target.value / 100; applyVisual(); });
 $('rngExpl').addEventListener('change', () => { if (selId) focusEl(selId); });
+function setOnly3d(on) { const a = document.querySelector('.app'); a.classList.toggle('only3d', on); $('btnPanel').textContent = on ? '📊 Mostrar panel' : '✕ Ocultar panel'; try { localStorage.setItem('ito-only3d', on ? '1' : '0'); } catch (e) {} setTimeout(resize, 50); }
+$('btnPanel').addEventListener('click', () => setOnly3d(!document.querySelector('.app').classList.contains('only3d')));
+setOnly3d((() => { try { return localStorage.getItem('ito-only3d') !== '0'; } catch (e) { return true; } })());
 $('selPiso').innerHTML = `<option value="99">todos los niveles</option>` + LVLNAMES.map((n, i) => `<option value="${i}">hasta ${n.toLowerCase()}</option>`).join('');
-function lvlSync() { const r = $('lvlRange'); if (!r) return; const n = LVLNAMES.length; r.max = n; r.value = maxLvl >= 99 ? n : maxLvl; $('lvlLab').textContent = maxLvl >= 99 ? 'Edificio completo' : 'Hasta ' + LVLNAMES[maxLvl]; }
-$('lvlRange').addEventListener('input', e => { const v = +e.target.value, n = LVLNAMES.length, l = v >= n ? 99 : v; if (WK.on && l < 99) return walkSetLvl(l); maxLvl = l; $('selPiso').value = String(l); lvlSync(); applyVisual(); });
+const CUT = { y: null, plane: new THREE.Plane(new THREE.Vector3(0, -1, 0), 0) }, CUT_TOP = 12.5, CUT_BOT = -14;
+function lvlSync() {
+  const r = $('lvlRange'); if (!r) return; r.min = CUT_BOT; r.max = CUT_TOP; r.step = 0.1;
+  if (CUT.y == null) { r.value = maxLvl >= 99 ? CUT_TOP : LVLY[Math.min(maxLvl, LVLY.length - 1)] + 1.6; $('lvlLab').innerHTML = maxLvl >= 99 ? 'Edificio completo' : 'Hasta ' + LVLNAMES[maxLvl]; return; }
+  const l = lvlAt(CUT.y), h = CUT.y - LVLY[l];
+  $('lvlLab').innerHTML = `${LVLNAMES[l]}<small>corte a ${h.toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m sobre el piso</small>`;
+}
+function setCut(y) {
+  if (y == null || y >= CUT_TOP - 0.05) { CUT.y = null; renderer.clippingPlanes = []; }
+  else { CUT.y = y; CUT.plane.constant = y; renderer.clippingPlanes = [CUT.plane]; }
+  if (!showFuture) { showFuture = true; $('chkFuture').checked = true; }
+  maxLvl = 99; $('selPiso').value = '99'; lvlSync(); applyVisual();
+}
+$('lvlRange').addEventListener('input', e => { if (WK.on) { const y = +e.target.value; return walkSetLvl(lvlAt(y)); } setCut(+e.target.value); });
 setTimeout(lvlSync, 0);
-$('selPiso').addEventListener('change', e => { setTimeout(lvlSync, 0); if (WK.on && +e.target.value < 99) return walkSetLvl(+e.target.value); maxLvl = +e.target.value; applyVisual(); });
+$('selPiso').addEventListener('change', e => { CUT.y = null; renderer.clippingPlanes = []; setTimeout(lvlSync, 0); if (WK.on && +e.target.value < 99) return walkSetLvl(+e.target.value); maxLvl = +e.target.value; applyVisual(); });
 function setWeek(w) { const nw = Math.max(1, Math.min(maxWeek(), w)); if (nw !== W) { obsOpen = null; bulkObs = false; } W = nw; if (selId && !PROG && !soloSel && S.els[selId].start > W && !S.els[selId].units.some(un => un.subs.some(x => x.h.length))) { closeFrente(); } renderAll(); }
 $('btnPrev').onclick = () => setWeek(W - 1); $('btnNext').onclick = () => setWeek(W + 1); $('btnToday').onclick = () => setWeek(todayWeek());
 $('strip').addEventListener('click', e => { const c = e.target.closest('.wcell'); if (c) setWeek(+c.dataset.w); });
