@@ -713,6 +713,7 @@ html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}
 .lvlbar .lmode button{border:0;background:#fff;font-size:11px;padding:4px 6px;cursor:pointer;color:var(--ink2)}
 .lvlbar .lmode button.on{background:#1b1f24;color:#fff;font-weight:600}
 .lvlbar.fold .lmode{display:none}
+.qline .qc{cursor:pointer;border-style:dashed;background:#fff}
 </style>
 </head>
 <body>
@@ -945,8 +946,9 @@ const LKEY = 'ito-copec-dehesa-u1', COL = 'unidades';
 const docKey = (id, u) => `${id}~${u}`;
 function applyDoc(d) {
   const e = S.els[d.f]; if (!e) return; const un = e.units[d.u]; if (!un) return;
-  un.subs.forEach(s => { s.h = []; }); un.prot = [];
+  un.subs.forEach(s => { s.h = []; }); un.prot = []; delete un.c;
   for (const r of d.h || []) {
+    if (r.i === -2 && r.st === 'cfg') { if (r.c === 1 || r.c === 2) un.c = r.c; continue; }
     if (r.i === -1 && r.st === 'prot') { if (Array.isArray(r.p) && r.p.length) un.prot.push({ ...(Number.isInteger(r.s) ? { s: r.s } : {}), p: r.p.map(String), ...(Array.isArray(r.pt) ? { pt: r.pt.map(v => String(v || '').slice(0, 30)) } : {}), w: r.w || 1, ...(r.n ? { n: String(r.n) } : {}), ...(r.by ? { by: r.by } : {}), ...(r.at ? { at: r.at } : {}) }); continue; }
     const s = un.subs[r.i]; if (!s || !['rev', 'obs', 'ok', 'pend'].includes(r.st) || !(r.w >= 1)) continue;
     const x = { st: r.st, w: r.w }; if (r.n) x.n = String(r.n); if (r.by) x.by = r.by; if (r.at) x.at = r.at; if (Array.isArray(r.p)) { const ph = r.p.filter(v => typeof v === 'string' && (/^(g:|q:)?[A-Za-z0-9_-]{8,80}$/.test(v) || v.startsWith('data:image/'))); if (ph.length) { x.p = ph; if (Array.isArray(r.pt)) x.pt = r.pt.slice(0, ph.length).map(v => String(v || '').slice(0, 30)); } } s.h.push(x);
@@ -954,13 +956,13 @@ function applyDoc(d) {
   un.subs.forEach(s => s.h.sort((a, b) => a.w - b.w));
 }
 function applyDocs(list) {
-  for (const id in S.els) for (const un of S.els[id].units) { un.prot = []; for (const s of un.subs) s.h = []; }
+  for (const id in S.els) for (const un of S.els[id].units) { un.prot = []; delete un.c; for (const s of un.subs) s.h = []; }
   for (const d of list) applyDoc(d);
   for (const d of OB.docs.values()) applyDoc(d);   // lo pendiente de subir en este equipo manda
   invalidate();
 }
-const unitDoc = (id, u) => ({ f: id, u, h: (S.els[id].units[u].prot || []).map(x => ({ i: -1, st: 'prot', ...x })).concat(...S.els[id].units[u].subs.map((s, i) => s.h.map(x => ({ i, st: x.st, w: x.w, ...(x.n ? { n: x.n } : {}), ...(x.p ? { p: x.p } : {}), ...(x.pt ? { pt: x.pt } : {}), ...(x.by ? { by: x.by } : {}), ...(x.at ? { at: x.at } : {}) })))) });
-function allDocs() { const out = []; for (const d of DEFS) S.els[d.id].units.forEach((un, u) => { if ((un.prot && un.prot.length) || un.subs.some(s => s.h.length)) out.push(unitDoc(d.id, u)); }); return out; }
+const unitDoc = (id, u) => ({ f: id, u, h: (S.els[id].units[u].c ? [{ i: -2, st: 'cfg', w: 1, c: S.els[id].units[u].c }] : []).concat((S.els[id].units[u].prot || []).map(x => ({ i: -1, st: 'prot', ...x }))).concat(...S.els[id].units[u].subs.map((s, i) => s.h.map(x => ({ i, st: x.st, w: x.w, ...(x.n ? { n: x.n } : {}), ...(x.p ? { p: x.p } : {}), ...(x.pt ? { pt: x.pt } : {}), ...(x.by ? { by: x.by } : {}), ...(x.at ? { at: x.at } : {}) })))) });
+function allDocs() { const out = []; for (const d of DEFS) S.els[d.id].units.forEach((un, u) => { if (un.c || (un.prot && un.prot.length) || un.subs.some(s => s.h.length)) out.push(unitDoc(d.id, u)); }); return out; }
 function saveLocal() { try { localStorage.setItem(LKEY, JSON.stringify({ docs: allDocs(), notes: Object.fromEntries(Object.entries(S.els).filter(([, e]) => e.note).map(([id, e]) => [id, e.note])) })); } catch (e) { toastInfo('El navegador no tiene más espacio para guardar fotos en modo local. Usa la versión publicada en Claude para guardar fotos en la nube.'); } }
 function loadLocal() { try { const d = JSON.parse(localStorage.getItem(LKEY)); if (d) { applyDocs(d.docs || []); for (const [id, t] of Object.entries(d.notes || {})) if (S.els[id]) S.els[id].note = t; } } catch (e) {} }
 function writeFailed(e) {
@@ -1552,6 +1554,7 @@ function renderWeek() {
     const ws = weekStart(w), fl = obs ? `<span class="fl" style="background:var(--c-obs)"></span>` : atr ? `<span class="fl" style="background:var(--c-atr)"></span>` : '';
     html += `<button class="wcell${w === W ? ' on' : ''}${w === tw ? ' today' : ''}${w > tw ? ' fut' : ''}" data-w="${w}" title="Semana ${w}: ${weekRange(w)}">${fl}<span class="n">${w}</span><span class="d">${ws.getDate()}/${ws.getMonth() + 1}</span><span class="mb"><i style="width:${(ok / tot * 100).toFixed(1)}%"></i></span></button>`;
   }
+  if (typeof lvlSync === 'function' && $('lvlRange')) try { lvlSync(); } catch (e) {}
   const strip = $('strip'); strip.innerHTML = html; const on = strip.querySelector('.wcell.on'); if (on) strip.scrollTo({ left: on.getBoundingClientRect().left - strip.getBoundingClientRect().left + strip.scrollLeft - strip.clientWidth / 2 + on.offsetWidth / 2, behavior: 'smooth' });
 }
 function renderKPIs() {
@@ -1954,6 +1957,9 @@ const MALLA_RADIER = 3.0;   // kg/m² de malla en radier (supuesto)
 const QP = { FUND: { kg: 2, m2: 3, m3: 4 }, MURO: { kg: 1, m2: 2, m3: 3 }, PILMU: { kg: 1, m2: 2, m3: 3 }, HA: { kg: 1, m2: 2, m3: 3 },
   LOSA: { m2: 0, kg: 1, m3: 3 }, ESC: { m2: 1, kg: 2, m3: 3 }, RAMPA: { m2: 0, kg: 1, m3: 2 }, RADIER: { kg: 1, m3: 2 }, DECK: { kg: 1, m3: 3 } };
 const QCACHE = {};
+const hasMuro = (id, u) => (DEF[id].ubox[u] || []).some(i => DEF[id].boxes[i][6] === 'muro');
+const carasDef = id => /perimetral/i.test(DEF[id].name) && ['S3', 'S2', 'S1'].includes(DEF[id].g) ? 1 : 2;
+const caras = (id, u) => S.els[id].units[u].c || carasDef(id);
 function qtyUnit(id, u) {
   const k = id + '~' + u; if (QCACHE[k]) return QCACHE[k];
   const d = DEF[id], q = { m2: 0, kg: 0, m3: 0 };
@@ -1965,7 +1971,7 @@ function qtyUnit(id, u) {
     q.kg += v * CUANTIA[t];
     if (d.kind === 'DECK') continue;
     if (t === 'zap' || t === 'ped' || t === 'cim' || t === 'col') q.m2 += 2 * (dx + dz) * dy;
-    else if (t === 'muro') q.m2 += 2 * Math.max(dx, dz) * dy;
+    else if (t === 'muro') q.m2 += caras(id, u) * Math.max(dx, dz) * dy;
     else if (t === 'viga') q.m2 += Math.max(dx, dz) * (Math.min(dx, dz) + 2 * dy);
     else if (t === 'losa') q.m2 += dx * dz;
   }
@@ -1996,7 +2002,8 @@ function qtyLine(id, u) {
   const P = QP[DEF[id].kind]; if (!P) return '';
   const q = qtyUnit(id, u), e = S.els[id].units[u];
   const it = ['m2', 'kg', 'm3'].filter(k => P[k] != null && q[k]).map(k => { const ok = okWeek(e.subs[P[k]]); return `<span class="qi${ok ? ' ok' : ''}" title="${ok ? 'Recibido en semana ' + ok : 'Pendiente'}">${QLAB[k][0]} <b>${fq(q[k], QLAB[k][2])} ${QLAB[k][1]}</b>${ok ? ' ✓' : ''}</span>`; });
-  return it.length ? `<div class="qline"><span class="ql">Cantidades estimadas</span>${it.join('')}</div>` : '';
+  const cb = hasMuro(id, u) ? `<button class="qi qc" data-act="caras" data-id="${id}" data-u="${u}" title="Cambia si el muro se moldea por 1 o por 2 caras">Muro ${caras(id, u)} cara${caras(id, u) > 1 ? 's' : ''}${e.c ? '' : ' (sugerido)'} ⇄</button>` : '';
+  return it.length ? `<div class="qline"><span class="ql">Cantidades estimadas</span>${it.join('')}${cb}</div>` : '';
 }
 function renderQty() {
   const Q = qtyWeeks(), tw = Math.min(todayWeek(), Q.mx);
@@ -2013,7 +2020,7 @@ function renderQty() {
   $('qBody').innerHTML = `<div class="exf"><div class="etiles" style="grid-template-columns:repeat(3,1fr)">${tiles}</div>
     <section class="ecard"><h4>Por semana <span>real recibido · LB = programado según línea base</span></h4><div style="overflow:auto"><table class="etbl qtbl"><thead><tr><th>Semana</th><th class="r">Moldaje m²</th><th class="r">Acum.</th><th class="r">Fierro kg</th><th class="r">Acum.</th><th class="r">Hormigón m³</th><th class="r">Acum.</th></tr></thead><tbody>${rows}</tbody></table></div></section>
     <section class="ecard"><h4>Por nivel <span>recibido de total estimado</span></h4><table class="etbl"><thead><tr><th>Nivel</th><th class="r">Moldaje m²</th><th class="r">Fierro kg</th><th class="r">Hormigón m³</th></tr></thead><tbody>${lv}</tbody></table></section>
-    <p class="meth">Cantidades estimadas desde la geometría 3D de los planos de cálculo: hormigón = volumen de cada elemento; moldaje = caras moldeadas (costados de zapatas, cimientos y pilares; dos caras de muros; fondo y costados de vigas; fondo de losas; sin moldaje en placa colaborante); fierro = volumen × cuantía supuesta (kg/m³): zapatas ${CUANTIA.zap}, pedestales ${CUANTIA.ped}, cimientos ${CUANTIA.cim}, muros ${CUANTIA.muro}, pilares ${CUANTIA.col}, vigas ${CUANTIA.viga}, losas ${CUANTIA.losa}, losa colaborante ${CUANTIA.deck}; radier ${MALLA_RADIER} kg/m² de malla. Para valores exactos, reemplazar por las cubicaciones del proyecto.</p></div>`;
+    <p class="meth">Cantidades estimadas desde la geometría 3D de los planos de cálculo: hormigón = volumen de cada elemento; moldaje = caras moldeadas (costados de zapatas, cimientos y pilares; muros por 1 cara (perimetrales de subterráneos, contra terreno) o 2 caras (resto), ajustable en la ficha de cada muro; fondo y costados de vigas; fondo de losas; sin moldaje en placa colaborante); fierro = volumen × cuantía supuesta (kg/m³): zapatas ${CUANTIA.zap}, pedestales ${CUANTIA.ped}, cimientos ${CUANTIA.cim}, muros ${CUANTIA.muro}, pilares ${CUANTIA.col}, vigas ${CUANTIA.viga}, losas ${CUANTIA.losa}, losa colaborante ${CUANTIA.deck}; radier ${MALLA_RADIER} kg/m² de malla. Para valores exactos, reemplazar por las cubicaciones del proyecto.</p></div>`;
 }
 function csvQty() {
   const Q = qtyWeeks(), L = [['Semana', 'Desde', 'Moldaje m2 real', 'Moldaje m2 LB', 'Fierro kg real', 'Fierro kg LB', 'Hormigon m3 real', 'Hormigon m3 LB']];
@@ -2210,7 +2217,7 @@ function recordBox(o, done) {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || !b.closest('#content, #upop')) return;
   const a = b.dataset.act, id = b.dataset.id, i = b.dataset.i != null ? +b.dataset.i : null;
-  const writeActs = ['okst', 'brev', 'bobs', 'bok', 'bundo', 'bobssave', 'allok', 'xok', 'xrev', 'xundo', 'xobsopen', 'xobssave', 'xdel', 'protadd', 'protdel'];
+  const writeActs = ['okst', 'brev', 'bobs', 'bok', 'bundo', 'bobssave', 'allok', 'xok', 'xrev', 'xundo', 'xobsopen', 'xobssave', 'xdel', 'protadd', 'protdel', 'caras'];
   if (writeActs.includes(a)) { const lk = lockReason(); if (lk) { toastInfo(lk); return; } }
   const sel = [...unitSel], tid = b.dataset.id || selId, tu = b.dataset.u != null ? +b.dataset.u : unitView;
   switch (a) {
@@ -2241,6 +2248,7 @@ document.addEventListener('click', e => {
     case 'ffind': FIND.open = !FIND.open; if (FIND.open && !FIND.cat) { const k = (DEF[pop.id].units[pop.u] || [])[1]; const c = FCAT.find(x => x[2].includes(k)); FIND.cat = c ? c[0] : ''; FIND.lvl = DEF[pop.id].g; } renderPop(); break;
     case 'fcat': FIND.cat = b.dataset.c; FIND.q = ''; renderPop(); break;
     case 'fpick': pop = { id: b.dataset.id, u: +b.dataset.u }; FIND.open = false; FIND.q = ''; renderPop(); applyVisual(); $('upop').scrollTop = 0; break;
+    case 'caras': { const cid = b.dataset.id, cu = +b.dataset.u, nc = caras(cid, cu) === 1 ? 2 : 1; actUnits(cid, [cu], un => { un.c = nc; }, `Moldaje del muro: ${nc} cara${nc > 1 ? 's' : ''} · ${uName(cid, cu)}`); for (const k in QCACHE) delete QCACHE[k]; renderAll(); break; }
     case 'protadd': protAdd(b.dataset.id, +b.dataset.u, b.dataset.i != null && b.dataset.i !== '' ? +b.dataset.i : null); break;
     case 'protdel': { if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = '⚠ ¿Eliminar? Toca otra vez'; b.style.color = '#b3262b'; break; } const k = +b.dataset.k; actUnits(b.dataset.id, [+b.dataset.u], un => { un.prot.splice(k, 1); }, 'Protocolo eliminado'); break; }
     case 'pfocus': { const { id: pid, u: pu } = pop; pop = null; renderPop(); if (selId !== pid) openFrente(pid, { fromModel: true }); unitSel = new Set([pu]); applyVisual(); renderSide(); focusUnit(pid, pu); break; }
@@ -2273,23 +2281,30 @@ $('btnPanel').addEventListener('click', () => setOnly3d(!document.querySelector(
 setOnly3d((() => { try { return localStorage.getItem('ito-only3d') !== '0'; } catch (e) { return true; } })());
 $('selPiso').innerHTML = `<option value="99">todos los niveles</option>` + LVLNAMES.map((n, i) => `<option value="${i}">hasta ${n.toLowerCase()}</option>`).join('');
 const CUT = { y: null, plane: new THREE.Plane(new THREE.Vector3(0, -1, 0), 0) }, CUT_TOP = 12.5, CUT_BOT = -14;
+function cutRange() {
+  if (showFuture) return [CUT_BOT, CUT_TOP];
+  let lo = Infinity, hi = -Infinity;
+  for (const d of DEFS) { if (!d.bb || fState(d.id, W) === 'futuro') continue; lo = Math.min(lo, d.bb[2]); hi = Math.max(hi, d.bb[3]); }
+  if (!(hi > lo)) return [CUT_BOT, CUT_TOP];
+  return [Math.max(CUT_BOT, Math.floor((lo - 0.2) * 10) / 10), Math.min(CUT_TOP, Math.ceil((hi + 0.3) * 10) / 10)];
+}
 function lvlSync() {
-  const r = $('lvlRange'); if (!r) return; r.min = CUT_BOT; r.max = CUT_TOP; r.step = 0.1;
-  if (CUT.y == null) { r.value = maxLvl >= 99 ? CUT_TOP : LVLY[Math.min(maxLvl, LVLY.length - 1)] + 1.6; $('lvlLab').innerHTML = maxLvl >= 99 ? 'Edificio completo' : 'Hasta ' + LVLNAMES[maxLvl]; return; }
+  const r = $('lvlRange'); if (!r) return; const [lo, hi] = cutRange(); r.min = lo; r.max = hi; r.step = 0.05;
+  if (CUT.y == null) { r.value = maxLvl >= 99 ? hi : LVLY[Math.min(maxLvl, LVLY.length - 1)] + 1.6; $('lvlLab').innerHTML = maxLvl >= 99 ? 'Edificio completo' : 'Hasta ' + LVLNAMES[maxLvl]; return; }
   const l = lvlAt(CUT.y), h = CUT.y - LVLY[l];
   $('lvlLab').innerHTML = `${LVLNAMES[l]}<small>corte a ${h.toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m sobre el piso</small>`;
 }
 function setCut(y) {
-  if (y == null || y >= CUT_TOP - 0.05) { CUT.y = null; renderer.clippingPlanes = []; }
+  if (y == null || y >= +$('lvlRange').max - 0.03) { CUT.y = null; renderer.clippingPlanes = []; }
   else { CUT.y = y; CUT.plane.constant = y; renderer.clippingPlanes = [CUT.plane]; }
   $('lvlReset').hidden = CUT.y == null;
   maxLvl = 99; $('selPiso').value = '99'; lvlSync(); applyVisual();
 }
 $('lvlReset').addEventListener('click', () => setCut(null));
 function lvlMode() { $('lmW').classList.toggle('on', !showFuture); $('lmA').classList.toggle('on', showFuture); }
-$('lmW').addEventListener('click', () => { showFuture = false; $('chkFuture').checked = false; lvlMode(); applyVisual(); });
-$('lmA').addEventListener('click', () => { showFuture = true; $('chkFuture').checked = true; lvlMode(); applyVisual(); });
-$('chkFuture').addEventListener('change', () => setTimeout(lvlMode, 0)); setTimeout(lvlMode, 0);
+$('lmW').addEventListener('click', () => { showFuture = false; $('chkFuture').checked = false; lvlMode(); applyVisual(); lvlSync(); });
+$('lmA').addEventListener('click', () => { showFuture = true; $('chkFuture').checked = true; lvlMode(); applyVisual(); lvlSync(); });
+$('chkFuture').addEventListener('change', () => setTimeout(() => { lvlMode(); lvlSync(); }, 0)); setTimeout(lvlMode, 0);
 $('lvlRange').addEventListener('input', e => { if (WK.on) { const y = +e.target.value; return walkSetLvl(lvlAt(y)); } setCut(+e.target.value); });
 setTimeout(lvlSync, 0);
 function lvlFold(f) { $('lvlBar').classList.toggle('fold', f); $('lvlTog').textContent = f ? 'Nivel ▸' : 'Nivel ▾'; try { localStorage.setItem('ito-lvlfold', f ? '1' : '0'); } catch (e) {} }
