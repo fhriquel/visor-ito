@@ -653,6 +653,17 @@ body.walking #btnWalk{background:var(--top);color:#fff}
 .qline .qi.ok{border-color:#7fb3d9;background:#e1effa;color:#00578a}
 .qtbl td small{display:block;font-size:10.5px;color:var(--ink3);font-weight:400}
 .qtbl tr.on td{background:#fff3d6}.qtbl tr.fut td{opacity:.6}.qtbl .mut{color:var(--ink3)}
+
+.upop .pfind{margin:12px 20px 0;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+.upop .pfcats{display:flex;flex-wrap:wrap;gap:6px}
+.upop .pfcats .b.on{background:#0072B2;color:#fff;border-color:#0072B2}
+.upop .pfrow{display:flex;gap:8px;margin:10px 0}
+.upop .pfrow select,.upop .pfrow input{flex:1;min-width:0;padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.upop .pflist{max-height:280px;overflow:auto;display:flex;flex-direction:column;gap:4px}
+.upop .pflist button{text-align:left;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 10px;display:flex;flex-direction:column}
+.upop .pflist button:hover{border-color:#0072B2}
+.upop .pflist button span{font-size:12px;color:var(--ink3)}
+.upop .pfbtn{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -1673,6 +1684,25 @@ function renderSide() {
   hydrate();
 }
 let popHist = false;
+const FCAT = [['fund', 'Fundaciones', ['zap', 'cim']], ['muro', 'Muros', ['muro']], ['col', 'Pilares', ['col']], ['viga', 'Vigas', ['viga']], ['losa', 'Losas', ['losa', 'deck']], ['met', 'Estructura metálica', ['scol', 'sbeam']], ['memb', 'Impermeabilización', ['memb']], ['otro', 'Pintura, cubierta y fachada', ['coat', 'panel', 'roof', 'glass']]];
+const FIND = { open: false, cat: '', lvl: '', q: '' };
+function findList() {
+  const c = FCAT.find(x => x[0] === FIND.cat); if (!c) return [];
+  const q = FIND.q.trim().toLowerCase().replace(/\s+/g, ' '), out = [];
+  for (const id in DEF) { const d = DEF[id]; if (FIND.lvl && d.g !== FIND.lvl) continue;
+    d.units.forEach((un, u) => { if (!c[2].includes(un[1])) return; const n = uName(id, u); if (q && !(n + ' ' + d.name).toLowerCase().includes(q)) return; out.push({ id, u, n, d }); }); }
+  return out.sort((a, b) => MODEL.groups.findIndex(g => g[0] === a.d.g) - MODEL.groups.findIndex(g => g[0] === b.d.g) || a.n.localeCompare(b.n, 'es', { numeric: true }));
+}
+function findHtml() {
+  if (!FIND.open) return '';
+  const lv = [...new Set(Object.values(DEF).map(d => d.g))];
+  const L = findList(), sh = L.slice(0, 200);
+  return `<div class="pfind">
+    <div class="pfcats">${FCAT.map(c => `<button class="b ${FIND.cat === c[0] ? 'on' : 'ghost'}" data-act="fcat" data-c="${c[0]}">${c[1]}</button>`).join('')}</div>
+    ${FIND.cat ? `<div class="pfrow"><select id="fLvl"><option value="">Todos los niveles</option>${MODEL.groups.filter(g => lv.includes(g[0])).map(g => `<option value="${g[0]}"${FIND.lvl === g[0] ? ' selected' : ''}>${esc(g[1])}</option>`).join('')}</select><input id="fQ" placeholder="Buscar: 4 / D, eje 7…" value="${esc(FIND.q)}"></div>
+    <div class="pflist">${sh.map(x => `<button data-act="fpick" data-id="${x.id}" data-u="${x.u}"><b>${esc(x.n)}</b><span>${esc(GLS[x.d.g] || GL[x.d.g])}${x.d.zone ? ' · Zona ' + x.d.zone : ''} · ${esc(x.d.name)}</span></button>`).join('') || '<div class="empty">Sin elementos con ese filtro.</div>'}${L.length > sh.length ? `<div class="empty">Mostrando 200 de ${L.length}. Filtra por nivel o escribe el eje.</div>` : ''}</div>` : '<div class="empty">Elige el tipo de elemento.</div>'}
+  </div>`;
+}
 function renderPop() {
   const el = $('upop'), bg = $('ubg');
   if (!pop || !DEF[pop.id]) { el.hidden = true; bg.hidden = true; return; }
@@ -1680,7 +1710,8 @@ function renderPop() {
   const ok = un.subs.filter(s => effSub(s, W) === 'ok').length, pct = Math.round(ok / d.nsub * 100);
   const hist = [], ids = []; un.subs.forEach((s, i) => s.h.forEach(x => { hist.push({ ...x, i }); if (x.by) ids.push(x.by); })); hist.sort((a, b) => b.w - a.w || (b.at || '').localeCompare(a.at || '')); ensureNames(ids);
   const sc = d.ubb && d.ubb[u] ? '' : '';
-  el.innerHTML = `<div class="ph"><div class="pht"><div class="eyebrow">${esc(GL[d.g])}${d.zone ? ' · Zona ' + d.zone : ''} · ${esc(d.name)}</div><h3>${esc(uName(pop.id, u))}</h3></div><div class="phr">${pill(st)}<button class="px" data-act="pclose" title="Cerrar (Esc)">✕</button></div></div>
+  el.innerHTML = `<div class="ph"><div class="pht"><div class="eyebrow">${esc(GL[d.g])}${d.zone ? ' · Zona ' + d.zone : ''} · ${esc(d.name)}</div><h3>${esc(uName(pop.id, u))}</h3></div><div class="phr">${pill(st)}<button class="b ghost pfbtn" data-act="ffind">🔎 ${FIND.open ? 'Cerrar búsqueda' : 'Cambiar elemento'}</button><button class="px" data-act="pclose" title="Cerrar (Esc)">✕</button></div></div>
+    ${findHtml()}
     <div class="pkpi">
       <div><span class="l">Avance del elemento</span><b>${ok} de ${d.nsub} partidas</b><span class="pb"><i style="width:${pct}%"></i></span></div>
       <div><span class="l">Línea base</span><b>Semana ${e.start}${e.dur > 1 ? '–' + endW(pop.id) : ''}</b><span class="s">${fmtISO(d.start)} – ${fmtISO(d.finish)}</span></div>
@@ -1694,6 +1725,7 @@ function renderPop() {
       ${hist.length ? `<ul class="hist">${hist.map(x => `<li class="${x.st}"><span class="w">SEM ${x.w}</span> · <b>${esc(subName(pop.id, x.i))}</b>: ${LAB[x.st]}${x.by ? ` <span style="color:var(--ink3)">· ${esc(who(x.by))}${x.at ? ' · ' + fmtTS(x.at) : ''}</span>` : ''}${x.n ? `<span class="n">${esc(x.n)}</span>` : ''}${thumbs(x.p, 40, x.pt)}</li>`).join('')}</ul>` : `<div class="empty" style="padding:6px 0;text-align:left">Sin registros todavía.</div>`}</details>
     <div class="pfoot"><button class="b ghost" data-act="pprev">‹ Anterior</button><span>${u + 1} de ${d.units.length} en el frente</span><button class="b ghost" data-act="pnext">Siguiente ›</button>${OBJ[pop.id] && d.ubb[u] ? '<button class="b" data-act="pfocus">⌖ Ver en 3D</button>' : ''}</div>`;
   el.hidden = false; bg.hidden = false; hydrate();
+  if (FIND.open && $('fLvl')) { $('fLvl').onchange = ev => { FIND.lvl = ev.target.value; renderPop(); }; const q = $('fQ'); q.oninput = () => { FIND.q = q.value; const p = q.selectionStart; renderPop(); const q2 = $('fQ'); q2.focus(); q2.setSelectionRange(p, p); }; }
 }
 function renderAll() { invalidate(); renderWeek(); applyVisual(); renderKPIs(); renderSide(); renderPop(); updateStatus(); if (!$('subsOv').hidden) renderSubs(); if (!$('gantt').hidden) renderGantt(); if (!$('execOv').hidden) renderExecFull(); if (!$('qtyOv').hidden) renderQty(); }
 function openFrente(id, { sub = null, filter = 'all', units = [], fromModel = false } = {}) {
@@ -2130,6 +2162,9 @@ document.addEventListener('click', e => {
     case 'xok': giveOK(tid, [tu], i); break;
     case 'pclose': pop = null; renderPop(); applyVisual(); break;
     case 'pprev': case 'pnext': { const n = DEF[pop.id].units.length; pop.u = (pop.u + (a === 'pnext' ? 1 : n - 1)) % n; renderPop(); applyVisual(); break; }
+    case 'ffind': FIND.open = !FIND.open; if (FIND.open && !FIND.cat) { const k = (DEF[pop.id].units[pop.u] || [])[1]; const c = FCAT.find(x => x[2].includes(k)); FIND.cat = c ? c[0] : ''; FIND.lvl = DEF[pop.id].g; } renderPop(); break;
+    case 'fcat': FIND.cat = b.dataset.c; FIND.q = ''; renderPop(); break;
+    case 'fpick': pop = { id: b.dataset.id, u: +b.dataset.u }; FIND.open = false; FIND.q = ''; renderPop(); applyVisual(); $('upop').scrollTop = 0; break;
     case 'pfocus': { const { id: pid, u: pu } = pop; pop = null; renderPop(); if (selId !== pid) openFrente(pid, { fromModel: true }); unitSel = new Set([pu]); applyVisual(); renderSide(); focusUnit(pid, pu); break; }
     case 'lmode': listAll = b.dataset.f === '1'; renderSide(); break;
     case 'execfull': openExec(); break;
