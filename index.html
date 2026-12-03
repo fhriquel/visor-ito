@@ -7,7 +7,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <script>window.ITO_PWA=true;if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js'));</script>
 
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Copec Center La Dehesa · Avance obra gruesa ITO</title>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
 <style id="css">
@@ -676,6 +676,33 @@ body.walking #btnWalk{background:var(--top);color:#fff}
 
 .lvlbar .lv small{display:block;font-weight:400;color:var(--ink3);font-size:11px;margin-top:2px}
 .lvlbar{max-width:120px}
+
+.upop .pprot{margin:12px 20px 0;padding:10px 12px;border:1px dashed #8a929b;border-radius:10px;background:#fafbfc}
+.upop .pph{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.upop .pph span{display:block;font-size:12px;color:var(--ink3)}
+.upop .ppi{display:flex;align-items:center;gap:10px;margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
+.upop .ppm{font-size:12px;color:var(--ink2);min-width:110px}
+.upop .ppe{font-size:12px;color:var(--ink3);margin-top:6px}
+html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}
+.tl-strip{overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+@media (max-width:900px){
+  .app.only3d{height:100vh!important;height:100dvh!important;grid-template-rows:auto minmax(0,1fr)!important;overflow:hidden}
+  .app.only3d .stage{min-height:0}
+  .lvlbar{top:auto;bottom:96px;transform:none;padding:8px 5px;gap:4px;max-width:78px}
+  .lvlbar input{height:140px}
+  .lvlbar .lt{font-size:10px}
+  .lvlbar .lv{font-size:10.5px}
+  .lvlbar .lv small{font-size:9.5px}
+  .timeline{left:6px!important;right:6px!important;bottom:calc(6px + env(safe-area-inset-bottom))!important}
+  .tl-ctrl{padding:6px!important;gap:4px!important}
+  .wk{min-width:78px!important}
+  .wk b{font-size:14px}
+  .wk span{font-size:11px}
+}
+
+.lvlbar .lt{border:0;background:none;padding:2px 4px;cursor:pointer;font-family:inherit}
+.lvlbar.fold input,.lvlbar.fold .lv{display:none}
+.lvlbar.fold{padding:6px 8px}
 </style>
 </head>
 <body>
@@ -716,7 +743,7 @@ body.walking #btnWalk{background:var(--top);color:#fff}
       <div class="wkh">W A S D o flechas: caminar · arrastra: mirar · Q / E: bajar / subir de nivel · Shift: rápido · rueda: avanzar · Esc: salir</div>
     </div>
     <div class="wkpad" id="wkPad"><button data-mv="f:1">▲</button><button data-mv="s:-1">◀</button><button data-mv="f:-1">▼</button><button data-mv="s:1">▶</button><button data-mv="u:1">⤒</button><button data-mv="u:-1">⤓</button></div>
-    <div class="lvlbar" id="lvlBar"><span class="lt">Nivel</span><input type="range" id="lvlRange" min="0" max="7" step="1" value="7" orient="vertical"><span class="lv" id="lvlLab">Todo</span></div>
+    <div class="lvlbar" id="lvlBar"><button class="lt" id="lvlTog" title="Ocultar / mostrar la barra de niveles">Nivel ▾</button><input type="range" id="lvlRange" min="0" max="7" step="1" value="7" orient="vertical"><span class="lv" id="lvlLab">Todo</span></div>
     <div class="hint3d" id="hint3d">Haz clic en un elemento para abrir su ficha de recepción</div>
     <details class="legend" open>
       <summary id="legendTitle">Estado en la semana</summary>
@@ -834,7 +861,7 @@ const DEFS = MODEL.frentes.map(f => {
 DEFS.sort((a, b) => GORDER.indexOf(a.g) - GORDER.indexOf(b.g));
 const DEF = Object.fromEntries(DEFS.map(d => [d.id, d]));
 const S = { els: {} };
-for (const d of DEFS) S.els[d.id] = { start: d.ws, dur: d.we - d.ws + 1, units: d.units.map(() => ({ subs: KIND[d.kind].map(() => ({ h: [] })) })), note: '' };
+for (const d of DEFS) S.els[d.id] = { start: d.ws, dur: d.we - d.ws + 1, units: d.units.map(() => ({ subs: KIND[d.kind].map(() => ({ h: [] })), prot: [] })), note: '' };
 const subName = (id, i) => KIND[DEF[id].kind][i];
 const uName = (id, u) => DEF[id].units[u][0];
 
@@ -908,21 +935,22 @@ const LKEY = 'ito-copec-dehesa-u1', COL = 'unidades';
 const docKey = (id, u) => `${id}~${u}`;
 function applyDoc(d) {
   const e = S.els[d.f]; if (!e) return; const un = e.units[d.u]; if (!un) return;
-  un.subs.forEach(s => { s.h = []; });
+  un.subs.forEach(s => { s.h = []; }); un.prot = [];
   for (const r of d.h || []) {
+    if (r.i === -1 && r.st === 'prot') { if (Array.isArray(r.p) && r.p.length) un.prot.push({ p: r.p.map(String), ...(Array.isArray(r.pt) ? { pt: r.pt.map(v => String(v || '').slice(0, 30)) } : {}), w: r.w || 1, ...(r.n ? { n: String(r.n) } : {}), ...(r.by ? { by: r.by } : {}), ...(r.at ? { at: r.at } : {}) }); continue; }
     const s = un.subs[r.i]; if (!s || !['rev', 'obs', 'ok', 'pend'].includes(r.st) || !(r.w >= 1)) continue;
-    const x = { st: r.st, w: r.w }; if (r.n) x.n = String(r.n); if (r.by) x.by = r.by; if (r.at) x.at = r.at; if (Array.isArray(r.p)) { const ph = r.p.filter(v => typeof v === 'string' && (/^(g:|q:)?[A-Za-z0-9_-]{8,80}$/.test(v) || v.startsWith('data:image/'))).slice(0, 8); if (ph.length) { x.p = ph; if (Array.isArray(r.pt)) x.pt = r.pt.slice(0, ph.length).map(v => String(v || '').slice(0, 30)); } } s.h.push(x);
+    const x = { st: r.st, w: r.w }; if (r.n) x.n = String(r.n); if (r.by) x.by = r.by; if (r.at) x.at = r.at; if (Array.isArray(r.p)) { const ph = r.p.filter(v => typeof v === 'string' && (/^(g:|q:)?[A-Za-z0-9_-]{8,80}$/.test(v) || v.startsWith('data:image/'))); if (ph.length) { x.p = ph; if (Array.isArray(r.pt)) x.pt = r.pt.slice(0, ph.length).map(v => String(v || '').slice(0, 30)); } } s.h.push(x);
   }
   un.subs.forEach(s => s.h.sort((a, b) => a.w - b.w));
 }
 function applyDocs(list) {
-  for (const id in S.els) for (const un of S.els[id].units) for (const s of un.subs) s.h = [];
+  for (const id in S.els) for (const un of S.els[id].units) { un.prot = []; for (const s of un.subs) s.h = []; }
   for (const d of list) applyDoc(d);
   for (const d of OB.docs.values()) applyDoc(d);   // lo pendiente de subir en este equipo manda
   invalidate();
 }
-const unitDoc = (id, u) => ({ f: id, u, h: S.els[id].units[u].subs.flatMap((s, i) => s.h.map(x => ({ i, st: x.st, w: x.w, ...(x.n ? { n: x.n } : {}), ...(x.p ? { p: x.p } : {}), ...(x.pt ? { pt: x.pt } : {}), ...(x.by ? { by: x.by } : {}), ...(x.at ? { at: x.at } : {}) }))) });
-function allDocs() { const out = []; for (const d of DEFS) S.els[d.id].units.forEach((un, u) => { if (un.subs.some(s => s.h.length)) out.push(unitDoc(d.id, u)); }); return out; }
+const unitDoc = (id, u) => ({ f: id, u, h: (S.els[id].units[u].prot || []).map(x => ({ i: -1, st: 'prot', ...x })).concat(...S.els[id].units[u].subs.map((s, i) => s.h.map(x => ({ i, st: x.st, w: x.w, ...(x.n ? { n: x.n } : {}), ...(x.p ? { p: x.p } : {}), ...(x.pt ? { pt: x.pt } : {}), ...(x.by ? { by: x.by } : {}), ...(x.at ? { at: x.at } : {}) })))) });
+function allDocs() { const out = []; for (const d of DEFS) S.els[d.id].units.forEach((un, u) => { if ((un.prot && un.prot.length) || un.subs.some(s => s.h.length)) out.push(unitDoc(d.id, u)); }); return out; }
 function saveLocal() { try { localStorage.setItem(LKEY, JSON.stringify({ docs: allDocs(), notes: Object.fromEntries(Object.entries(S.els).filter(([, e]) => e.note).map(([id, e]) => [id, e.note])) })); } catch (e) { toastInfo('El navegador no tiene más espacio para guardar fotos en modo local. Usa la versión publicada en Claude para guardar fotos en la nube.'); } }
 function loadLocal() { try { const d = JSON.parse(localStorage.getItem(LKEY)); if (d) { applyDocs(d.docs || []); for (const [id, t] of Object.entries(d.notes || {})) if (S.els[id]) S.els[id].note = t; } } catch (e) {} }
 function writeFailed(e) {
@@ -995,7 +1023,7 @@ function obQueueUnits(id, units) {
 function obReplace(q, real) {
   const fix = arr => arr.map(v => v === q ? real : v);
   for (const [k, d] of OB.docs) { let ch = false; for (const r of d.h) if (r.p && r.p.includes(q)) { r.p = fix(r.p); ch = true; } if (ch) idbDo('docs', st => st.put(d, k)); }
-  for (const e of Object.values(S.els)) for (const un of e.units) for (const s of un.subs) for (const x of s.h) if (x.p && x.p.includes(q)) x.p = fix(x.p);
+  for (const e of Object.values(S.els)) for (const un of e.units) for (const s of un.subs) for (const x of s.h) if (x.p && x.p.includes(q)) x.p = fix(x.p); for (const e of Object.values(S.els)) for (const un of e.units) for (const x of (un.prot || [])) if (x.p && x.p.includes(q)) x.p = fix(x.p);
   for (const row of OB.log) if (Array.isArray(row[10])) row[10] = fix(row[10]);
   idbDo('meta', st => st.put(OB.log, 'log'));
   QURL[real] = QURL[q]; if (real.startsWith('g:')) GCACHE[real] = QURL[q];
@@ -1514,7 +1542,7 @@ function renderWeek() {
     const ws = weekStart(w), fl = obs ? `<span class="fl" style="background:var(--c-obs)"></span>` : atr ? `<span class="fl" style="background:var(--c-atr)"></span>` : '';
     html += `<button class="wcell${w === W ? ' on' : ''}${w === tw ? ' today' : ''}${w > tw ? ' fut' : ''}" data-w="${w}" title="Semana ${w}: ${weekRange(w)}">${fl}<span class="n">${w}</span><span class="d">${ws.getDate()}/${ws.getMonth() + 1}</span><span class="mb"><i style="width:${(ok / tot * 100).toFixed(1)}%"></i></span></button>`;
   }
-  const strip = $('strip'); strip.innerHTML = html; const on = strip.querySelector('.wcell.on'); if (on) strip.scrollTo({ left: on.offsetLeft - strip.clientWidth / 2 + on.offsetWidth / 2, behavior: 'smooth' });
+  const strip = $('strip'); strip.innerHTML = html; const on = strip.querySelector('.wcell.on'); if (on) strip.scrollTo({ left: on.getBoundingClientRect().left - strip.getBoundingClientRect().left + strip.scrollLeft - strip.clientWidth / 2 + on.offsetWidth / 2, behavior: 'smooth' });
 }
 function renderKPIs() {
   const m = metrics(), f1 = nf1;
@@ -1698,6 +1726,16 @@ function renderSide() {
   hydrate();
 }
 let popHist = false;
+function protHtml(id, u, lk) {
+  const P = S.els[id].units[u].prot || [];
+  return `<div class="pprot"><div class="pph"><div><b>📄 Protocolo firmado</b><span>Respaldo del protocolo en papel · no cambia el estado de recepción</span></div><button class="b" data-act="protadd" data-id="${id}" data-u="${u}"${lk ? ' disabled' : ''}>📷 Agregar foto</button></div>
+    ${P.length ? P.map((x, k) => `<div class="ppi"><div class="ppm">Sem ${x.w}${x.by ? ' · ' + esc(who(x.by)) : ''}${x.at ? ' · ' + fmtTS(x.at) : ''}${x.n ? `<div class="inote">${esc(x.n)}</div>` : ''}</div>${thumbs(x.p, 54, x.pt)}<button class="b ghost xdel" data-act="protdel" data-id="${id}" data-u="${u}" data-k="${k}">🗑</button></div>`).join('') : '<div class="ppe">Sin protocolo adjunto.</div>'}</div>`;
+}
+function protAdd(id, u) {
+  const nm = uName(id, u);
+  recordBox({ ctx: { id, units: [u], i: null, st: 'Protocolo', prot: true }, title: `Protocolo firmado · ${nm}\nFotografía el protocolo en papel. Queda como respaldo y no cambia el estado de recepción.`, yes: 'Guardar protocolo', optText: true, needPhoto: true, multi: 1, autoCam: true, stamp: `PROTOCOLO · ${nm}\n${DEF[id].short}` },
+    ({ text, photos }) => actUnits(id, [u], un => { const x = { p: photos.map(p => p.id), w: RW(), at: new Date().toISOString() }; const pt = photos.map(p => p.t || ''); if (pt.some(Boolean)) x.pt = pt; if (text) x.n = text; if (STORE.me) x.by = STORE.me; (un.prot = un.prot || []).push(x); }, `Protocolo guardado · ${nm}`));
+}
 const FCAT = [['fund', 'Fundaciones', ['zap', 'cim']], ['muro', 'Muros', ['muro']], ['col', 'Pilares', ['col']], ['viga', 'Vigas', ['viga']], ['losa', 'Losas', ['losa', 'deck']], ['met', 'Estructura metálica', ['scol', 'sbeam']], ['memb', 'Impermeabilización', ['memb']], ['otro', 'Pintura, cubierta y fachada', ['coat', 'panel', 'roof', 'glass']]];
 const FIND = { open: false, cat: '', lvl: '', q: '' };
 function findList() {
@@ -1717,8 +1755,9 @@ function findHtml() {
     <div class="pflist">${sh.map(x => `<button data-act="fpick" data-id="${x.id}" data-u="${x.u}"><b>${esc(x.n)}</b><span>${esc(GLS[x.d.g] || GL[x.d.g])}${x.d.zone ? ' · Zona ' + x.d.zone : ''} · ${esc(x.d.name)}</span></button>`).join('') || '<div class="empty">Sin elementos con ese filtro.</div>'}${L.length > sh.length ? `<div class="empty">Mostrando 200 de ${L.length}. Filtra por nivel o escribe el eje.</div>` : ''}</div>` : '<div class="empty">Elige el tipo de elemento.</div>'}
   </div>`;
 }
-function renderPop() {
+function renderPop(force) {
   const el = $('upop'), bg = $('ubg');
+  const ae = document.activeElement; if (!force && pop && !el.hidden && ae && el.contains(ae) && /^(SELECT|INPUT|TEXTAREA)$/.test(ae.tagName)) return;
   if (!pop || !DEF[pop.id]) { el.hidden = true; bg.hidden = true; return; }
   const d = DEF[pop.id], u = pop.u, e = S.els[pop.id], un = e.units[u], st = uState(pop.id, u), lk = lockReason();
   const ok = un.subs.filter(s => effSub(s, W) === 'ok').length, pct = Math.round(ok / d.nsub * 100);
@@ -1733,13 +1772,14 @@ function renderPop() {
     </div>
     ${qtyLine(pop.id, u)}
     ${lockBox(lk)}
+    ${protHtml(pop.id, u, lk)}
     <div class="psec"><span>Recepción por partida · semana ${W}</span><span>Cada OK pide foto de respaldo</span></div>
     <div class="pcards">${unitCards(pop.id, u)}</div>
     <details class="phist"${popHist ? ' open' : ''}><summary>Historial del elemento <span>${hist.length}</span></summary>
       ${hist.length ? `<ul class="hist">${hist.map(x => `<li class="${x.st}"><span class="w">SEM ${x.w}</span> · <b>${esc(subName(pop.id, x.i))}</b>: ${LAB[x.st]}${x.by ? ` <span style="color:var(--ink3)">· ${esc(who(x.by))}${x.at ? ' · ' + fmtTS(x.at) : ''}</span>` : ''}${x.n ? `<span class="n">${esc(x.n)}</span>` : ''}${thumbs(x.p, 40, x.pt)}</li>`).join('')}</ul>` : `<div class="empty" style="padding:6px 0;text-align:left">Sin registros todavía.</div>`}</details>
     <div class="pfoot"><button class="b ghost" data-act="pprev">‹ Anterior</button><span>${u + 1} de ${d.units.length} en el frente</span><button class="b ghost" data-act="pnext">Siguiente ›</button>${OBJ[pop.id] && d.ubb[u] ? '<button class="b" data-act="pfocus">⌖ Ver en 3D</button>' : ''}</div>`;
   el.hidden = false; bg.hidden = false; hydrate();
-  if (FIND.open && $('fLvl')) { $('fLvl').onchange = ev => { FIND.lvl = ev.target.value; renderPop(); }; const q = $('fQ'); q.oninput = () => { FIND.q = q.value; const p = q.selectionStart; renderPop(); const q2 = $('fQ'); q2.focus(); q2.setSelectionRange(p, p); }; }
+  if (FIND.open && $('fLvl')) { $('fLvl').onchange = ev => { FIND.lvl = ev.target.value; ev.target.blur(); renderPop(true); }; const q = $('fQ'); q.oninput = () => { FIND.q = q.value; const p = q.selectionStart; renderPop(true); const q2 = $('fQ'); q2.focus(); q2.setSelectionRange(p, p); }; }
 }
 function renderAll() { invalidate(); renderWeek(); applyVisual(); renderKPIs(); renderSide(); renderPop(); updateStatus(); if (!$('subsOv').hidden) renderSubs(); if (!$('gantt').hidden) renderGantt(); if (!$('execOv').hidden) renderExecFull(); if (!$('qtyOv').hidden) renderQty(); }
 function openFrente(id, { sub = null, filter = 'all', units = [], fromModel = false } = {}) {
@@ -2026,7 +2066,7 @@ function observe(id, units, i) {
 }
 /* ---- fotos ---- */
 const GCACHE = {}, GLOAD = {}, BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
-const photoUrl = id => id.startsWith('data:') ? id : id.startsWith('q:') ? (QURL[id] || BLANK) : id.startsWith('g:') ? (GCACHE[id] || QURL[id] || BLANK) : '/_blob/' + id;
+const photoUrl = id => id.startsWith('data:') ? id : id.startsWith('q:') ? (QURL[id] || BLANK) : id.startsWith('g:') ? (GTH[id] || GCACHE[id] || QURL[id] || BLANK) : '/_blob/' + id;
 function mark360() {
   document.querySelectorAll('.thumbs img:not([data-c])').forEach(img => {
     img.dataset.c = '1';
@@ -2034,14 +2074,24 @@ function mark360() {
     img.addEventListener('load', f); if (img.complete) f();
   });
 }
+const GTH = {}, GTHL = {};
 function hydrate() {
   mark360();
   if (STORE.mode !== 'gas') return;
   document.querySelectorAll('img[data-gid]').forEach(img => {
-    const id = img.dataset.gid;
-    if (GCACHE[id]) { if (img.src !== GCACHE[id]) img.src = GCACHE[id]; return; }
-    if (GLOAD[id]) return;
-    GLOAD[id] = STORE.gas('getPhoto', id.slice(2)).then(u => { GCACHE[id] = u; document.querySelectorAll(`img[data-gid="${id}"]`).forEach(i => { i.src = u; }); }).catch(() => { img.classList.add('broken'); });
+    const id = img.dataset.gid; if (!id) return;
+    const full = img.id === 'lbImg';
+    if (full) {
+      if (GCACHE[id]) { if (img.src !== GCACHE[id]) img.src = GCACHE[id]; return; }
+      if (GTH[id] && img.src !== GTH[id]) img.src = GTH[id];
+      if (GLOAD[id]) return;
+      GLOAD[id] = STORE.gas('getPhoto', id.slice(2)).then(u => { GCACHE[id] = u; if (img.dataset.gid === id) img.src = u; }).catch(() => { delete GLOAD[id]; });
+      return;
+    }
+    const have = GTH[id] || GCACHE[id];
+    if (have) { if (img.src !== have) img.src = have; return; }
+    if (GTHL[id]) return;
+    GTHL[id] = STORE.gas('getPhoto', id.slice(2), 'mini').then(u => { GTH[id] = u; document.querySelectorAll(`img[data-gid="${id}"]:not(#lbImg)`).forEach(i => { i.src = u; }); }).catch(() => { delete GTHL[id]; img.classList.add('broken'); });
   });
 }
 const canPhoto = () => STORE.mode === 'local' || STORE.mode === 'gas' || !!STORE.assets;
@@ -2082,7 +2132,7 @@ function photoMeta(ctx, t) {
   if (!ctx || !DEF[ctx.id]) return null;
   const d = DEF[ctx.id], dt = new Date(t || Date.now()), p2 = n => String(n).padStart(2, '0');
   const fecha = `${dt.getFullYear()}-${p2(dt.getMonth() + 1)}-${p2(dt.getDate())}`, hora = `${p2(dt.getHours())}.${p2(dt.getMinutes())}.${p2(dt.getSeconds())}`;
-  return { nivel: GL[d.g], frente: d.title, elementos: ctx.units.map(u => uName(ctx.id, u)), fecha, nombre: `${fecha} ${hora} · ${ctx.i == null ? 'Frente completo' : subName(ctx.id, ctx.i)} · ${ctx.st}.jpg` };
+  return { nivel: GL[d.g], frente: d.title, elementos: ctx.units.map(u => uName(ctx.id, u)), fecha, nombre: ctx.prot ? `Protocolo · ${ctx.units.map(u => uName(ctx.id, u)).join(', ')} · ${fecha} ${hora}.jpg` : `${fecha} ${hora} · ${ctx.i == null ? 'Frente completo' : subName(ctx.id, ctx.i)} · ${ctx.st}.jpg` };
 }
 const blobToDataURL = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
 async function storePhoto(blob, meta) {
@@ -2148,7 +2198,7 @@ function recordBox(o, done) {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || !b.closest('#content, #upop')) return;
   const a = b.dataset.act, id = b.dataset.id, i = b.dataset.i != null ? +b.dataset.i : null;
-  const writeActs = ['okst', 'brev', 'bobs', 'bok', 'bundo', 'bobssave', 'allok', 'xok', 'xrev', 'xundo', 'xobsopen', 'xobssave', 'xdel'];
+  const writeActs = ['okst', 'brev', 'bobs', 'bok', 'bundo', 'bobssave', 'allok', 'xok', 'xrev', 'xundo', 'xobsopen', 'xobssave', 'xdel', 'protadd', 'protdel'];
   if (writeActs.includes(a)) { const lk = lockReason(); if (lk) { toastInfo(lk); return; } }
   const sel = [...unitSel], tid = b.dataset.id || selId, tu = b.dataset.u != null ? +b.dataset.u : unitView;
   switch (a) {
@@ -2179,6 +2229,8 @@ document.addEventListener('click', e => {
     case 'ffind': FIND.open = !FIND.open; if (FIND.open && !FIND.cat) { const k = (DEF[pop.id].units[pop.u] || [])[1]; const c = FCAT.find(x => x[2].includes(k)); FIND.cat = c ? c[0] : ''; FIND.lvl = DEF[pop.id].g; } renderPop(); break;
     case 'fcat': FIND.cat = b.dataset.c; FIND.q = ''; renderPop(); break;
     case 'fpick': pop = { id: b.dataset.id, u: +b.dataset.u }; FIND.open = false; FIND.q = ''; renderPop(); applyVisual(); $('upop').scrollTop = 0; break;
+    case 'protadd': protAdd(b.dataset.id, +b.dataset.u); break;
+    case 'protdel': { if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = '⚠ ¿Eliminar? Toca otra vez'; b.style.color = '#b3262b'; break; } const k = +b.dataset.k; actUnits(b.dataset.id, [+b.dataset.u], un => { un.prot.splice(k, 1); }, 'Protocolo eliminado'); break; }
     case 'pfocus': { const { id: pid, u: pu } = pop; pop = null; renderPop(); if (selId !== pid) openFrente(pid, { fromModel: true }); unitSel = new Set([pu]); applyVisual(); renderSide(); focusUnit(pid, pu); break; }
     case 'lmode': listAll = b.dataset.f === '1'; renderSide(); break;
     case 'execfull': openExec(); break;
@@ -2202,6 +2254,8 @@ $('chkFuture').addEventListener('change', e => { showFuture = e.target.checked; 
 $('chkDesp').addEventListener('change', e => { despiece = e.target.checked; applyVisual(); if (despiece && selId) focusEl(selId); });
 $('rngExpl').addEventListener('input', e => { explode = +e.target.value / 100; applyVisual(); });
 $('rngExpl').addEventListener('change', () => { if (selId) focusEl(selId); });
+['gesturestart', 'gesturechange'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', e => { if (e.scale && e.scale !== 1) e.preventDefault(); }, { passive: false });
 function setOnly3d(on) { const a = document.querySelector('.app'); a.classList.toggle('only3d', on); $('btnPanel').textContent = on ? '📊 Mostrar panel' : '✕ Ocultar panel'; try { localStorage.setItem('ito-only3d', on ? '1' : '0'); } catch (e) {} setTimeout(resize, 50); }
 $('btnPanel').addEventListener('click', () => setOnly3d(!document.querySelector('.app').classList.contains('only3d')));
 setOnly3d((() => { try { return localStorage.getItem('ito-only3d') !== '0'; } catch (e) { return true; } })());
@@ -2221,6 +2275,9 @@ function setCut(y) {
 }
 $('lvlRange').addEventListener('input', e => { if (WK.on) { const y = +e.target.value; return walkSetLvl(lvlAt(y)); } setCut(+e.target.value); });
 setTimeout(lvlSync, 0);
+function lvlFold(f) { $('lvlBar').classList.toggle('fold', f); $('lvlTog').textContent = f ? 'Nivel ▸' : 'Nivel ▾'; try { localStorage.setItem('ito-lvlfold', f ? '1' : '0'); } catch (e) {} }
+$('lvlTog').addEventListener('click', () => lvlFold(!$('lvlBar').classList.contains('fold')));
+try { if (localStorage.getItem('ito-lvlfold') === '1') lvlFold(true); } catch (e) {}
 $('selPiso').addEventListener('change', e => { CUT.y = null; renderer.clippingPlanes = []; setTimeout(lvlSync, 0); if (WK.on && +e.target.value < 99) return walkSetLvl(+e.target.value); maxLvl = +e.target.value; applyVisual(); });
 function setWeek(w) { const nw = Math.max(1, Math.min(maxWeek(), w)); if (nw !== W) { obsOpen = null; bulkObs = false; } W = nw; if (selId && !PROG && !soloSel && S.els[selId].start > W && !S.els[selId].units.some(un => un.subs.some(x => x.h.length))) { closeFrente(); } renderAll(); }
 $('btnPrev').onclick = () => setWeek(W - 1); $('btnNext').onclick = () => setWeek(W + 1); $('btnToday').onclick = () => setWeek(todayWeek());
