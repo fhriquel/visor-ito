@@ -714,6 +714,14 @@ html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}
 .lvlbar .lmode button.on{background:#1b1f24;color:#fff;font-weight:600}
 .lvlbar.fold .lmode{display:none}
 .qline .qc{cursor:pointer;border-style:dashed;background:#fff}
+
+.cfgov{position:fixed;inset:0;z-index:300;background:rgba(15,20,26,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.cfgc{background:#fff;border-radius:14px;max-width:520px;width:100%;padding:20px;display:flex;flex-direction:column;gap:10px;max-height:94vh;overflow:auto}
+.cfgc h3{margin:0;font-size:18px}.cfgc p{margin:0;font-size:13px;color:var(--ink3)}
+.cfgc label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}
+.cfgc input,.cfgc textarea{font:inherit;font-weight:400;padding:10px;border:1px solid var(--line);border-radius:8px;font-size:15px}
+.cfgc .cferr{color:#b3262b;font-size:13px;min-height:1em}
+.cfgc .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -1103,17 +1111,40 @@ async function initGas() {
     try { await load(); STORE.loadLater = false; renderAll(); } catch (e) {}
   }, 30000);
 }
-function apiCfg() {
+function cfgForm(c) {
+  return new Promise(res => {
+    const ov = document.createElement('div'); ov.className = 'cfgov';
+    ov.innerHTML = `<div class="cfgc"><h3>Conectar la app a Google Drive</h3>
+      <p>Pega los datos que usaste en tu teléfono. También puedes pegar el enlace completo (…#api=…&k=…) en el primer campo.</p>
+      <label>URL de la implementación "API app" (termina en /exec)<textarea id="cfU" rows="3" placeholder="https://script.google.com/macros/s/…/exec"></textarea></label>
+      <label>Clave de la app<input id="cfK" autocomplete="off" placeholder="32 letras y números"></label>
+      <label>Tu nombre (queda en la bitácora)<input id="cfN" placeholder="Ej.: Felipe Riquelme"></label>
+      <div class="cferr" id="cfE"></div>
+      <div class="acts"><button class="b" id="cfL">Usar sin conexión a Drive</button><button class="b ok" id="cfS">Guardar y conectar</button></div></div>`;
+    document.body.appendChild(ov);
+    const U = ov.querySelector('#cfU'), K = ov.querySelector('#cfK'), N = ov.querySelector('#cfN'), E = ov.querySelector('#cfE');
+    if (c) { U.value = c.url || ''; K.value = c.k || ''; N.value = c.who || ''; }
+    U.addEventListener('input', () => { const v = U.value; const m = v.match(/[#&?]api=([^&\s]+)/), k = v.match(/[#&?]k=([^&\s]+)/); if (m) { try { U.value = decodeURIComponent(m[1]); } catch (e) { U.value = m[1]; } } if (k) K.value = decodeURIComponent(k[1]); });
+    ov.querySelector('#cfL').onclick = () => { ov.remove(); res(null); };
+    ov.querySelector('#cfS').onclick = () => {
+      const url = U.value.trim(), k = K.value.trim(), who = N.value.trim();
+      if (!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)) { E.textContent = 'La URL debe empezar con https://script.google.com/ y terminar en /exec.'; return; }
+      if (k.length < 10) { E.textContent = 'Falta la clave (la muestra la función crearClaveApp).'; return; }
+      if (!who) { E.textContent = 'Escribe tu nombre.'; return; }
+      ov.remove(); res({ url, k, who });
+    };
+  });
+}
+async function apiCfg(force) {
   let c = null; try { c = JSON.parse(localStorage.getItem('ito-api') || 'null'); } catch (e) {}
   const q = new URLSearchParams(location.hash.slice(1));
   if (q.get('api') && q.get('k')) { c = { url: q.get('api'), k: q.get('k'), who: (c && c.who) || '' }; history.replaceState(null, '', location.pathname); }
-  if (!c || !c.url) { const url = prompt('Primera vez: pega la URL de la implementación "API" de Apps Script (termina en /exec):'); if (!url) return null; const k = prompt('Pega la clave de la app (la muestra la función crearClaveApp):'); c = { url: url.trim(), k: (k || '').trim(), who: '' }; }
-  if (!c.who) c.who = (prompt('Tu nombre o correo (queda en la bitácora):') || '').trim() || 'ITO';
+  if (force || !c || !c.url || !c.k || !c.who) { const n = await cfgForm(c); if (!n) return null; c = n; }
   try { localStorage.setItem('ito-api', JSON.stringify(c)); } catch (e) {}
   return c;
 }
 async function initApi() {
-  const c = apiCfg(); if (!c) { STORE.mode = 'local'; STORE.ready = true; loadLocal(); renderAll(); return; }
+  const c = await apiCfg(); if (!c) { STORE.mode = 'local'; STORE.ready = true; loadLocal(); renderAll(); return; }
   const call = async (fn, ...args) => {
     if (!isOnline()) throw new Error('offline');
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 60000);
@@ -1135,7 +1166,7 @@ async function initApi() {
   addEventListener('online', () => setTimeout(async () => { try { await load(); STORE.loadLater = false; renderAll(); obFlush(); } catch (e) {} }, 1500));
 }
 async function initStore() {
-  if (window.ITO_PWA) return initApi();
+  if (window.ITO_PWA) { const mi = document.createElement('button'); mi.dataset.m = 'cfg'; mi.textContent = 'Conexión a Google Drive…'; $('menu').appendChild(mi); return initApi(); }
   if (window.google && google.script && google.script.run) return initGas();
   for (let i = 0; i < 30 && !(window.claude && window.claude.use); i++) await new Promise(r => setTimeout(r, 100));
   let db = null, user = null;
@@ -1778,7 +1809,7 @@ function renderPop(force) {
   const ok = un.subs.filter(s => effSub(s, W) === 'ok').length, pct = Math.round(ok / d.nsub * 100);
   const hist = [], ids = []; un.subs.forEach((s, i) => s.h.forEach(x => { hist.push({ ...x, i }); if (x.by) ids.push(x.by); })); hist.sort((a, b) => b.w - a.w || (b.at || '').localeCompare(a.at || '')); ensureNames(ids);
   const sc = d.ubb && d.ubb[u] ? '' : '';
-  el.innerHTML = `<div class="ph"><div class="pht"><div class="eyebrow">${esc(GL[d.g])}${d.zone ? ' · Zona ' + d.zone : ''} · ${esc(d.name)}</div><h3>${esc(uName(pop.id, u))}</h3></div><div class="phr">${pill(st)}<button class="b ghost pfbtn" data-act="ffind">🔎 ${FIND.open ? 'Cerrar búsqueda' : 'Cambiar elemento'}</button><button class="px" data-act="pclose" title="Cerrar (Esc)">✕</button></div></div>
+  const __h = `<div class="ph"><div class="pht"><div class="eyebrow">${esc(GL[d.g])}${d.zone ? ' · Zona ' + d.zone : ''} · ${esc(d.name)}</div><h3>${esc(uName(pop.id, u))}</h3></div><div class="phr">${pill(st)}<button class="b ghost pfbtn" data-act="ffind">🔎 ${FIND.open ? 'Cerrar búsqueda' : 'Cambiar elemento'}</button><button class="px" data-act="pclose" title="Cerrar (Esc)">✕</button></div></div>
     ${findHtml()}
     <div class="pkpi">
       <div><span class="l">Avance del elemento</span><b>${ok} de ${d.nsub} partidas</b><span class="pb"><i style="width:${pct}%"></i></span></div>
@@ -1793,6 +1824,7 @@ function renderPop(force) {
     <details class="phist"${popHist ? ' open' : ''}><summary>Historial del elemento <span>${hist.length}</span></summary>
       ${hist.length ? `<ul class="hist">${hist.map(x => `<li class="${x.st}"><span class="w">SEM ${x.w}</span> · <b>${esc(subName(pop.id, x.i))}</b>: ${LAB[x.st]}${x.by ? ` <span style="color:var(--ink3)">· ${esc(who(x.by))}${x.at ? ' · ' + fmtTS(x.at) : ''}</span>` : ''}${x.n ? `<span class="n">${esc(x.n)}</span>` : ''}${thumbs(x.p, 40, x.pt)}</li>`).join('')}</ul>` : `<div class="empty" style="padding:6px 0;text-align:left">Sin registros todavía.</div>`}</details>
     <div class="pfoot"><button class="b ghost" data-act="pprev">‹ Anterior</button><span>${u + 1} de ${d.units.length} en el frente</span><button class="b ghost" data-act="pnext">Siguiente ›</button>${OBJ[pop.id] && d.ubb[u] ? '<button class="b" data-act="pfocus">⌖ Ver en 3D</button>' : ''}</div>`;
+  if (__h !== el.__h || el.hidden) { const st0 = el.scrollTop; el.innerHTML = __h; el.__h = __h; el.scrollTop = st0; }
   el.hidden = false; bg.hidden = false; hydrate();
   if (FIND.open && $('fLvl')) { $('fLvl').onchange = ev => { FIND.lvl = ev.target.value; ev.target.blur(); renderPop(true); }; const q = $('fQ'); q.oninput = () => { FIND.q = q.value; const p = q.selectionStart; renderPop(true); const q2 = $('fQ'); q2.focus(); q2.setSelectionRange(p, p); }; }
 }
@@ -2085,7 +2117,7 @@ function observe(id, units, i) {
 }
 /* ---- fotos ---- */
 const GCACHE = {}, GLOAD = {}, BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
-const photoUrl = id => id.startsWith('data:') ? id : id.startsWith('q:') ? (QURL[id] || BLANK) : id.startsWith('g:') ? (GTH[id] || GCACHE[id] || QURL[id] || BLANK) : '/_blob/' + id;
+const photoUrl = id => id.startsWith('data:') ? id : id.startsWith('q:') ? (QURL[id] || BLANK) : id.startsWith('g:') ? (GTH[id] || QURL[id] || BLANK) : '/_blob/' + id;
 function mark360() {
   document.querySelectorAll('.thumbs img:not([data-c])').forEach(img => {
     img.dataset.c = '1';
@@ -2093,25 +2125,46 @@ function mark360() {
     img.addEventListener('load', f); if (img.complete) f();
   });
 }
-const GTH = {}, GTHL = {};
+const GTH = {}, GTHL = {}, TQ = []; let TQrun = 0;
+const MINIDB = (() => { let p = null; return () => p || (p = new Promise(res => { try { const r = indexedDB.open('ito-mini', 1); r.onupgradeneeded = () => r.result.createObjectStore('m'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } })); })();
+async function miniGet(ids) { const db = await MINIDB(); if (!db) return {}; return new Promise(res => { const out = {}, tx = db.transaction('m'), st = tx.objectStore('m'); ids.forEach(id => { const q = st.get(id); q.onsuccess = () => { if (q.result) out[id] = q.result; }; }); tx.oncomplete = () => res(out); tx.onerror = () => res(out); }); }
+async function miniPut(map) { const db = await MINIDB(); if (!db) return; try { const tx = db.transaction('m', 'readwrite'), st = tx.objectStore('m'); for (const k in map) st.put(map[k], k); } catch (e) {} }
+function setThumb(id, u) { GTH[id] = u; document.querySelectorAll(`img[data-gid="${id}"]:not(#lbImg)`).forEach(i => { if (i.src !== u) i.src = u; }); const lb = $('lbImg'); if (lb && lb.dataset.gid === id && !GCACHE[id]) lb.src = u; }
+async function pumpThumbs() {
+  while (TQrun < 2 && TQ.length) {
+    const ids = TQ.splice(0, 12); TQrun++;
+    (async () => {
+      try {
+        const have = await miniGet(ids), miss = ids.filter(id => !have[id]);
+        for (const id in have) setThumb(id, have[id]);
+        if (miss.length && isOnline()) {
+          const got = await STORE.gas('getPhotos', miss.map(id => id.slice(2)), 'mini'), put = {};
+          miss.forEach((id, k) => { const u = got && got[k]; if (u) { setThumb(id, u); put[id] = u; } else delete GTHL[id]; });
+          miniPut(put);
+        } else miss.forEach(id => delete GTHL[id]);
+      } catch (e) { ids.forEach(id => delete GTHL[id]); }
+      TQrun--; pumpThumbs();
+    })();
+  }
+}
+function loadFull(id, img) {
+  if (GCACHE[id]) { img.src = GCACHE[id]; return; }
+  if (GTH[id]) img.src = GTH[id];
+  if (GLOAD[id]) return;
+  GLOAD[id] = STORE.gas('getPhoto', id.slice(2)).then(u => { GCACHE[id] = u; const lb = $('lbImg'); if (lb && lb.dataset.gid === id) lb.src = u; const keys = Object.keys(GCACHE); if (keys.length > 12) delete GCACHE[keys[0]]; }).catch(() => { delete GLOAD[id]; }).finally(() => { setTimeout(() => delete GLOAD[id], 0); });
+}
 function hydrate() {
+  document.querySelectorAll('img[data-qid]').forEach(img => { const u = QURL[img.dataset.qid]; if (u && img.src !== u) img.src = u; });
   mark360();
   if (STORE.mode !== 'gas') return;
   document.querySelectorAll('img[data-gid]').forEach(img => {
     const id = img.dataset.gid; if (!id) return;
-    const full = img.id === 'lbImg';
-    if (full) {
-      if (GCACHE[id]) { if (img.src !== GCACHE[id]) img.src = GCACHE[id]; return; }
-      if (GTH[id] && img.src !== GTH[id]) img.src = GTH[id];
-      if (GLOAD[id]) return;
-      GLOAD[id] = STORE.gas('getPhoto', id.slice(2)).then(u => { GCACHE[id] = u; if (img.dataset.gid === id) img.src = u; }).catch(() => { delete GLOAD[id]; });
-      return;
-    }
-    const have = GTH[id] || GCACHE[id];
-    if (have) { if (img.src !== have) img.src = have; return; }
+    if (img.id === 'lbImg') return loadFull(id, img);
+    const t = GTH[id] || QURL[id]; if (t) { if (img.src !== t) img.src = t; return; }
     if (GTHL[id]) return;
-    GTHL[id] = STORE.gas('getPhoto', id.slice(2), 'mini').then(u => { GTH[id] = u; document.querySelectorAll(`img[data-gid="${id}"]:not(#lbImg)`).forEach(i => { i.src = u; }); }).catch(() => { delete GTHL[id]; img.classList.add('broken'); });
+    GTHL[id] = 1; TQ.push(id);
   });
+  pumpThumbs();
 }
 const canPhoto = () => STORE.mode === 'local' || STORE.mode === 'gas' || !!STORE.assets;
 function compress(file, max, q, stamp) {
@@ -2166,7 +2219,7 @@ const fmtTS = t => { if (!t) return ''; const d = new Date(t); if (isNaN(d)) ret
 function thumbs(p, size = 54, pt = null) {
   if (!p || !p.length) return '';
   const list = esc(JSON.stringify(p)), times = esc(JSON.stringify(pt || []));
-  return `<div class="thumbs">${p.map((id, k) => `<figure><img src="${esc(photoUrl(id))}"${id.startsWith('g:') ? ` data-gid="${esc(id)}"` : ''} style="width:${size}px;height:${size}px" data-ph="${list}" data-pt="${times}" data-k="${k}" alt="Foto ${k + 1}" loading="lazy" onerror="this.classList.add('broken')">${pt && pt[k] ? `<figcaption>${esc(fmtTS(pt[k]))}</figcaption>` : ''}</figure>`).join('')}</div>`;
+  return `<div class="thumbs">${p.map((id, k) => `<figure><img src="${/^[gq]:/.test(id) ? BLANK : esc(photoUrl(id))}"${id.startsWith('g:') ? ` data-gid="${esc(id)}"` : id.startsWith('q:') ? ` data-qid="${esc(id)}"` : ''} style="width:${size}px;height:${size}px" data-ph="${list}" data-pt="${times}" data-k="${k}" alt="Foto ${k + 1}" loading="lazy" onerror="this.classList.add('broken')">${pt && pt[k] ? `<figcaption>${esc(fmtTS(pt[k]))}</figcaption>` : ''}</figure>`).join('')}</div>`;
 }
 function recordBox(o, done) {
   $('modalTxt').textContent = o.title; $('modalYes').textContent = o.yes; $('modalYes').className = 'b ' + (o.danger ? 'obs' : 'ok'); $('modal').hidden = false; $('modalYes').disabled = false;
@@ -2363,6 +2416,7 @@ $('menu').addEventListener('click', e => {
   if (b.dataset.m === 'csv') offer(`copec-la-dehesa-og-semana-${W}.csv`, csvWeek());
   if (b.dataset.m === 'json') offer(`copec-la-dehesa-og-registros.json`, JSON.stringify({ proyecto: MODEL.project, exportado: new Date().toISOString(), docs: allDocs(), notes: Object.fromEntries(Object.entries(S.els).filter(([, e]) => e.note).map(([id, e]) => [id, e.note])) }, null, 1));
   if (b.dataset.m === 'import') $('fileIn').click();
+  if (b.dataset.m === 'cfg') apiCfg(true).then(c => { if (c) location.reload(); });
 });
 $('fileIn').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f || STORE.mode === 'db') return;
