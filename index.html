@@ -398,6 +398,24 @@ textarea.notes{width:100%;min-height:70px;border:1px solid var(--line);border-ra
 .urow .trb:hover{opacity:1}
 .urow .trdel{display:flex;gap:4px;align-items:center;font-size:12px;color:var(--ink2,#3a4450);flex-wrap:wrap}
 
+.tfilt{position:absolute;top:54px;left:14px;right:300px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;z-index:6}
+.tfilt .tfl{font-size:12px;color:var(--ink2,#3a4450);background:rgba(255,255,255,.9);padding:4px 6px;border-radius:6px}
+.tfilt .tfb{font:inherit;font-size:13px;border:1px solid var(--line,#d6d9dd);background:rgba(255,255,255,.95);border-radius:999px;padding:5px 12px;cursor:pointer;color:var(--ink,#1b1f24)}
+.tfilt .tfb.on{background:#1b1f24;color:#fff;border-color:#1b1f24}
+.hint3d{top:94px !important}
+.panop{position:absolute;z-index:40;background:#fff;border:1px solid var(--line,#d6d9dd);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:10px;font-size:13px;max-height:420px;display:flex;flex-direction:column}
+.panop .pph{display:flex;justify-content:space-between;align-items:center}
+.panop .ppn{color:var(--ink3,#6b7280);font-size:12px;margin:2px 0 6px}
+.panop .ppl{overflow:auto;display:flex;flex-direction:column;gap:2px}
+.panop .pps{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink3,#6b7280);margin:6px 2px 2px}
+.panop .ppi{display:flex;align-items:center;gap:8px;text-align:left;font:inherit;border:1px solid transparent;background:#f6f7f8;border-radius:8px;padding:7px 8px;cursor:pointer}
+.panop .ppi:hover{border-color:#1b1f24}
+.panop .pdot{width:14px;height:14px;border-radius:4px;flex:none;border:1px solid rgba(0,0,0,.35)}
+.panop .ppt{flex:1;display:flex;flex-direction:column}
+.panop .ppt i{font-style:normal;font-size:11px;color:var(--ink3,#6b7280)}
+.panop .ppst{font-size:11px;color:var(--ink2,#3a4450)}
+@media (max-width:760px){.tfilt{top:50px;right:10px;left:10px;flex-wrap:nowrap;overflow-x:auto}.tfilt .tfb{white-space:nowrap}}
+
 /* ================= capa ejecutiva ================= */
 :root{
   --bg:#f2f4f7; --panel:#ffffff; --ink:#0f1b2a; --ink2:#4a5768; --ink3:#7d8896; --line:#e4e8ee; --soft:#f6f8fa;
@@ -782,7 +800,8 @@ html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}
     </div>
     <div class="wkpad" id="wkPad"><button data-mv="f:1">▲</button><button data-mv="s:-1">◀</button><button data-mv="f:-1">▼</button><button data-mv="s:1">▶</button><button data-mv="u:1">⤒</button><button data-mv="u:-1">⤓</button></div>
     <div class="lvlbar" id="lvlBar"><button class="lt" id="lvlTog" title="Ocultar / mostrar la barra de niveles">Nivel ▾</button><div class="lmode"><button id="lmW" title="Solo lo de la semana que estás analizando">Semana</button><button id="lmA" title="Todo el edificio, incluida la obra futura">Todo</button></div><input type="range" id="lvlRange" min="0" max="7" step="1" value="7" orient="vertical"><span class="lv" id="lvlLab">Todo</span><button class="b lvreset" id="lvlReset" hidden title="Quita el corte y vuelve a la vista de la semana">↺ Volver a la semana</button></div>
-    <div class="hint3d" id="hint3d">Haz clic en un elemento para abrir su ficha de recepción</div>
+    <div class="tfilt" id="tFilt"></div>
+    <div class="hint3d" id="hint3d">Toca un elemento para abrir su ficha · si tocas una losa o viga, te muestro lo que hay en ese paño</div>
     <details class="legend" open>
       <summary id="legendTitle">Estado en la semana</summary>
       <div id="legendBody"></div>
@@ -1385,7 +1404,7 @@ function fillBatch(B, styleOf) {
   for (let k = 0; k < B.boxes.length; k++) {
     const st = styleOf(B.units[k], k); if (!st) continue;
     const m = B.buckets[st.b], i = cnt[st.b]++;
-    m.instanceMatrix.array.set(B.mats[k], i * 16); m.setColorAt(i, st.c); m.userData.map[i] = B.units[k];
+    m.instanceMatrix.array.set(B.mats[k], i * 16); m.setColorAt(i, st.c); m.userData.map[i] = st.np ? -1 : B.units[k];
   }
   for (const [b, m] of Object.entries(B.buckets)) { m.count = cnt[b]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; m.computeBoundingSphere(); }
 }
@@ -1608,6 +1627,54 @@ function despStyle(d, u, k, natural) {
   if (st === 'obs') return { b: 'trans', c: ST_C.observado, e: ST_C.observado };
   return { b: 'faint', c: C(0x9aa3ab), e: LPEND };
 }
+/* ---- filtro por tipo de elemento ---- */
+const TYPES = [['fund', 'Fundaciones', ['zap', 'cim']], ['pil', 'Pilares', ['col', 'scol']], ['muro', 'Muros', ['muro']], ['viga', 'Vigas', ['viga', 'sbeam']], ['losa', 'Losas', ['losa', 'deck', 'roof']], ['otro', 'Otros', ['coat', 'memb', 'panel', 'glass', 'gen', 'tramo']]];
+const TYPE_OF = {}; TYPES.forEach(([k, , ts]) => ts.forEach(t => TYPE_OF[t] = k));
+let TF = (() => { try { const v = JSON.parse(localStorage.getItem('ito-tipos') || 'null'); return Array.isArray(v) && v.length ? new Set(v) : null; } catch (e) { return null; } })();
+const typeOn = t => !TF || TF.has(TYPE_OF[t] || 'otro');
+const GHOST_S = { b: 'faint', c: C(0xdde1e5), e: C(0xd3d7dc), np: true };
+function renderTF() {
+  const el = $('tFilt'); if (!el) return;
+  el.innerHTML = `<span class="tfl">Ver:</span><button class="tfb ${!TF ? 'on' : ''}" data-tf="all">Todos</button>` + TYPES.map(([k, n]) => `<button class="tfb ${TF && TF.has(k) ? 'on' : ''}" data-tf="${k}">${n}</button>`).join('');
+}
+function setTF(k) {
+  if (k === 'all') TF = null;
+  else { if (!TF) TF = new Set(); if (TF.has(k)) TF.delete(k); else TF.add(k); if (!TF.size || TF.size === TYPES.length) TF = null; }
+  try { localStorage.setItem('ito-tipos', JSON.stringify(TF ? [...TF] : [])); } catch (e) {}
+  renderTF(); applyVisual();
+  toastInfo(TF ? 'Solo se pueden tocar: ' + TYPES.filter(([k]) => TF.has(k)).map(t => t[1].toLowerCase()).join(', ') + '. El resto queda transparente.' : 'Se muestran y se pueden tocar todos los elementos.');
+}
+/* ---- ejes dibujados en el piso del nivel que se mira ---- */
+const FLOORAX = {};
+const AXT = {};
+function axTex(txt) {
+  if (AXT[txt]) return AXT[txt];
+  const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = 'rgba(255,255,255,0.82)'; g.beginPath(); g.roundRect(4, 8, 120, 48, 14); g.fill();
+  g.strokeStyle = '#4a5562'; g.lineWidth = 3; g.stroke(); g.fillStyle = '#1b1f24'; g.font = 'bold 30px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 64, 33);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; AXT[txt] = t; return t;
+}
+function floorAxes(l) {
+  if (FLOORAX[l]) return FLOORAX[l];
+  const y = LVLY[l] + 0.06, grp = new THREE.Group(), gx = AXS(MODEL.gx), gz = AXS(MODEL.gz);
+  const x0 = gx[0][1] - 1, x1 = gx[gx.length - 1][1] + 1, z0 = gz[0][1] - 1, z1 = gz[gz.length - 1][1] + 1, pos = [];
+  for (const [, x] of gx) pos.push(x, y, z0, x, y, z1);
+  for (const [, z] of gz) pos.push(x0, y, z, x1, y, z);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const ln = new THREE.LineSegments(g, new THREE.LineDashedMaterial({ color: 0x4a5562, dashSize: 0.6, gapSize: 0.4, transparent: true, opacity: 0.55 })); ln.computeLineDistances(); grp.add(ln);
+  for (const [kx, x] of gx) for (const [kz, z] of gz) {
+    const sp = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), new THREE.MeshBasicMaterial({ map: axTex(kx + ' / ' + kz), transparent: true, depthWrite: false }));
+    sp.rotation.x = -Math.PI / 2; sp.position.set(x + 1.4, y + 0.01, z + 0.8); sp.renderOrder = 6; sp.raycast = () => {}; grp.add(sp);
+  }
+  grp.visible = false; scene.add(grp); FLOORAX[l] = grp; return grp;
+}
+function floorAxesApply() {
+  let l = null;
+  if (typeof CUT !== 'undefined' && CUT.y != null) l = lvlAt(CUT.y - 0.6);
+  else if (maxLvl !== 99 && maxLvl < LVLY.length) l = maxLvl;
+  for (const k in FLOORAX) FLOORAX[k].visible = false;
+  if (l != null && !despiece) floorAxes(l).visible = true;
+}
 function applyVisual() {
   if (despiece) ensureLayers();
   const sel = despiece && selId ? DEF[selId] : null;
@@ -1619,7 +1686,7 @@ function applyVisual() {
     o.g.position.y = despiece ? liftedBy(d, sel) : 0; o.cg.position.y = 0;
     const last = d.nsub - 1, isExp = sel && sel.id === d.id;
     for (const p of o.parts) {
-      const f = despiece ? (u => { const s = despStyle(d, u, last, FAMC[p.fam][0]); return s; }) : (u => visualStyle(d, u, p.fam));
+      const f = despiece ? (u => { const s = despStyle(d, u, last, FAMC[p.fam][0]); return s; }) : (u => (TF && !typeOn(d.units[u][1]) && !(d.id === selId && pop && pop.u === u)) ? GHOST_S : visualStyle(d, u, p.fam));
       const cache = new Map(); const sf = u => { if (!cache.has(u)) cache.set(u, f(u)); return cache.get(u); };
       fillBatch(p.B, u => sf(u)); colorLines(p.E, u => sf(u).e);
     }
@@ -1634,7 +1701,7 @@ function applyVisual() {
     }
   }
   for (const L of LEVELS) L.s.visible = L.lv <= maxLvl && !(despiece && sel && explode > 0);
-  cadApply();
+  cadApply(); try { floorAxesApply(); } catch (e) {}
   $('btnFocus').hidden = !(selId && OBJ[selId]);
   $('btnSolo').hidden = !selId; $('btnSolo').textContent = soloSel ? '◐ Mostrar todo' : '◑ Solo este frente'; $('btnSolo').classList.toggle('on', soloSel);
   $('explWrap').hidden = !despiece; $('rngExpl').disabled = !(selId && OBJ[selId]);
@@ -1696,10 +1763,10 @@ function hit(ev) {
   ptr.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ptr, camera);
   const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
-  const hits = ray.intersectObjects(PICK.filter(m => m.count > 0), false).filter(h => (CUT.y == null || h.point.y <= CUT.y + 0.01) && shown(h.object) && h.instanceId != null && h.instanceId < h.object.count);
+  const hits = ray.intersectObjects(PICK.filter(m => m.count > 0), false).filter(h => (CUT.y == null || h.point.y <= CUT.y + 0.01) && shown(h.object) && h.instanceId != null && h.instanceId < h.object.count && h.object.userData.map[h.instanceId] >= 0);
   if (!hits.length) return cadPick();
   const pref = hits.find(h => h.object.userData.fid === selId) || hits.find(h => h.object.material !== M_FAINT) || hits[0];
-  return { fid: pref.object.userData.fid, u: pref.object.userData.map[pref.instanceId] };
+  return { fid: pref.object.userData.fid, u: pref.object.userData.map[pref.instanceId], p: pref.point.clone() };
 }
 
 /* ======================================================= RECORRIDO INTERIOR (primera persona) */
@@ -1757,7 +1824,7 @@ renderer.domElement.addEventListener('pointerdown', e => { down = { x: e.clientX
 renderer.domElement.addEventListener('pointerup', e => {
   if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
   const h = hit(e);
-  if (!h) { if (pop) { pop = null; renderPop(); applyVisual(); } else if (selId && unitSel.size) { unitSel.clear(); applyVisual(); renderSide(); } return; }
+  if (!h) { closePano(); if (pop) { pop = null; renderPop(); applyVisual(); } else if (selId && unitSel.size) { unitSel.clear(); applyVisual(); renderSide(); } return; }
   const multi = e.shiftKey || e.ctrlKey || e.metaKey;
   if (multi) {
     pop = null; renderPop();
@@ -1765,10 +1832,55 @@ renderer.domElement.addEventListener('pointerup', e => {
     if (unitSel.has(h.u)) unitSel.delete(h.u); else unitSel.add(h.u);
     unitView = null; applyVisual(); renderSide(); return;
   }
-  if (selId !== h.fid) openFrente(h.fid, { fromModel: true });
-  unitSel.clear(); unitView = null; pop = { id: h.fid, u: h.u }; $('hint3d').hidden = true;
-  applyVisual(); renderSide(); renderPop();
+  const ty = DEF[h.fid].units[h.u][1];
+  if (h.p && ['losa', 'deck', 'roof', 'viga', 'sbeam'].includes(ty)) { const L = panoList(h.p); if (L.items.length > 1) { showPano(L, e); return; } }
+  openUnit(h.fid, h.u);
 });
+function openUnit(fid, u) {
+  closePano();
+  if (selId !== fid) openFrente(fid, { fromModel: true });
+  unitSel.clear(); unitView = null; pop = { id: fid, u }; $('hint3d').hidden = true;
+  applyVisual(); renderSide(); renderPop();
+}
+const AXS = (o) => Object.entries(o).sort((a, b) => a[1] - b[1]);
+function bayOf(v, o) { const A = AXS(o); let lo = null, hi = null; for (const [k, x] of A) { if (x <= v + 1e-6) lo = [k, x]; else { hi = [k, x]; break; } } return [lo, hi]; }
+function panoList(p) {
+  const [x0, x1] = bayOf(p.x, MODEL.gx), [z0, z1] = bayOf(p.z, MODEL.gz);
+  const xa = x0 ? x0[1] : p.x - 3, xb = x1 ? x1[1] : p.x + 3, za = z0 ? z0[1] : p.z - 3, zb = z1 ? z1[1] : p.z + 3;
+  const lab = `${x0 ? x0[0] : '…'}–${x1 ? x1[0] : '…'} / ${z0 ? z0[0] : '…'}–${z1 ? z1[0] : '…'}`;
+  const ORD = { pil: 0, muro: 1, viga: 2, losa: 3, fund: 4, otro: 5 }, seen = new Set(), items = [];
+  for (const d of DEFS) {
+    const o = OBJ[d.id]; if (!o || !o.g.visible) continue;
+    d.boxes.forEach((b, i) => {
+      const u = d.bu ? d.bu[i] : 0; if (u == null || !live(d.id, u)) return;
+      const t = d.units[u][1], k = TYPE_OF[t] || 'otro'; if (k === 'otro' || !typeOn(t)) return;
+      if (b[1] < xa - 0.4 || b[0] > xb + 0.4 || b[5] < za - 0.4 || b[4] > zb + 0.4) return;
+      if (b[3] < p.y - 6.5 || b[2] > p.y + 0.35) return;
+      if (k === 'fund' && b[3] < p.y - 4.8) return;
+      const key = d.id + '~' + u; if (seen.has(key)) return; seen.add(key);
+      items.push({ fid: d.id, u, k, n: d.units[u][0], f: d.name, st: uState(d.id, u) });
+    });
+  }
+  items.sort((a, b) => ORD[a.k] - ORD[b.k] || a.n.localeCompare(b.n, 'es'));
+  return { lab, items: items.slice(0, 40) };
+}
+const ST_HEX = (st, fid) => '#' + (st === 'aprobado' ? OK_C[0] : st === 'programado' && inWeek(fid) ? (S.els[fid].start === W ? ST_C.semana : ST_C.curso) : ST_C[st] || ST_C.futuro).getHexString();
+const ST_TXT = { aprobado: 'OK ITO', programado: 'Programado', futuro: 'Futuro', atrasado: 'Atrasado', revision: 'Entregado', observado: 'Observado' };
+function showPano(L, e) {
+  closePano();
+  const el = document.createElement('div'); el.id = 'panoPick'; el.className = 'panop';
+  const tn = { pil: 'Pilares', muro: 'Muros', viga: 'Vigas', losa: 'Losas', fund: 'Fundaciones' }; let last = '';
+  el.innerHTML = `<div class="pph"><b>Paño ${esc(L.lab)}</b><button class="b" data-pp="x">✕</button></div><div class="ppn">¿Qué elemento quieres recibir?</div><div class="ppl">` +
+    L.items.map((it, j) => { const hd = it.k !== last ? `<div class="pps">${tn[it.k]}</div>` : ''; last = it.k; return hd + `<button class="ppi" data-pp="${j}"><span class="pdot" style="background:${ST_HEX(it.st, it.fid)}"></span><span class="ppt">${esc(it.n)}<i>${esc(it.f)}</i></span><span class="ppst">${it.st === 'programado' && inWeek(it.fid) ? (S.els[it.fid].start === W ? 'Inicia esta semana' : 'En curso') : ST_TXT[it.st] || ''}</span></button>`; }).join('') + `</div>`;
+  const st = document.querySelector('.stage'); st.appendChild(el);
+  const r = st.getBoundingClientRect(), w = Math.min(320, r.width - 20);
+  el.style.width = w + 'px';
+  el.style.left = Math.max(10, Math.min(e.clientX - r.left + 12, r.width - w - 10)) + 'px';
+  el.style.top = Math.max(60, Math.min(e.clientY - r.top - 20, r.height - Math.min(420, el.offsetHeight) - 90)) + 'px';
+  el.addEventListener('click', ev => { const b = ev.target.closest('[data-pp]'); if (!b) return; ev.stopPropagation(); if (b.dataset.pp === 'x') { closePano(); return; } const it = L.items[+b.dataset.pp]; openUnit(it.fid, it.u); });
+  el.addEventListener('pointerdown', ev => ev.stopPropagation());
+}
+function closePano() { const el = $('panoPick'); if (el) el.remove(); }
 renderer.domElement.addEventListener('pointermove', e => {
   if (e.pointerType !== 'mouse') return; lastMove = e; if (hoverQ) return; hoverQ = true;
   requestAnimationFrame(() => {
@@ -2744,6 +2856,7 @@ $('gClose').onclick = progExit;
 $('gFold').onclick = () => { const c = document.body.classList.toggle('progfold'); $('gFold').textContent = c ? '▴ Mostrar programa' : '▾ Ocultar programa'; };
 $('gantt').addEventListener('click', e => { if (e.target === $('gantt')) { progExit(); return; } const r = e.target.closest('[data-gid]'); if (r) progEnter(r.dataset.gid); });
 $('btnSolo').onclick = () => { soloSel = !soloSel; applyVisual(); };
+renderTF(); if ($('tFilt')) $('tFilt').addEventListener('click', e => { const b = e.target.closest('[data-tf]'); if (b) setTF(b.dataset.tf); });
 if ($('btnCad')) { $('btnCad').hidden = !CAD && !MODEL.ground; $('btnCad').onclick = cadPanel; }
 $('kpis').addEventListener('click', e => { const k = e.target.closest('[data-kgo]'); if (!k) return; tab = k.dataset.kgo; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.f === tab)); closeFrente(); });
 $('ubg').addEventListener('click', () => { pop = null; renderPop(); applyVisual(); });
