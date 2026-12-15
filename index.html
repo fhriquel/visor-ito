@@ -422,6 +422,8 @@ textarea.notes{width:100%;min-height:70px;border:1px solid var(--line);border-ra
 .rtab td{border-bottom:1px solid #eef0f2;padding:6px;vertical-align:top}.rtab small{color:#6b7580}
 .rtab tr.rmig{background:#fbeef6}.rflag{background:#CC79A7;color:#fff;border-radius:6px;padding:2px 6px;font-size:11px;font-weight:700}
 
+.mth{position:relative}.mth .mvb{position:absolute;left:2px;top:2px;width:22px;height:22px;border-radius:6px;border:1px solid #fff;background:rgba(40,48,56,.7);color:#fff;font-size:13px;line-height:18px;padding:0;cursor:pointer}.mth .mvb.on{background:#0072B2}.mvhint{font-size:12px;color:#5b6672;margin:-4px 0 8px}
+
 /* ================= capa ejecutiva ================= */
 :root{
   --bg:#f2f4f7; --panel:#ffffff; --ink:#0f1b2a; --ink2:#4a5768; --ink3:#7d8896; --line:#e4e8ee; --soft:#f6f8fa;
@@ -2537,18 +2539,36 @@ function giveOK(id, units, i) {
     ({ w: wr, photos, text }) => actUnits(id, todo, un => okAt(un.subs[i], wr, photos, text), `OK ITO · ${subName(id, i)} · ${todo.length === 1 ? uName(id, todo[0]) : plural(todo.length, 'elemento', 'elementos')}${wr !== W ? ` (sem ${wr})` : ''}${photos.length ? ` · ${plural(photos.length, 'foto', 'fotos')}` : ''}`));
 }
 function editRec(id, u, i) {
+  i = +i; u = +u;
   const s = S.els[id].units[u].subs[i], lr = lastRec(s, W); if (!lr || lr.st === 'pend') return;
   const e = S.els[id], keep = (lr.p || []).map((p, k) => ({ id: p, t: (lr.pt || [])[k] || '' }));
   recordBox({ ctx: { id, units: [u], i, st: LAB[lr.st] }, title: `Editar registro «${LAB[lr.st]}» de «${subName(id, i)}» · ${uName(id, u)}\nPuedes cambiar la semana, la nota, quitar o agregar fotos, o eliminar el registro.`,
-    moveTo: { id, u }, yes: 'Guardar cambios', weekPick: true, week: lr.w, prog: { start: e.start, end: endW(id) }, needText: lr.st === 'obs', optText: lr.st !== 'obs', text: lr.n || '', keep, needPhoto: lr.st !== 'rev', multi: 1,
+    moveTo: { id, u, i }, yes: 'Guardar cambios', weekPick: true, week: lr.w, prog: { start: e.start, end: endW(id) }, needText: lr.st === 'obs', optText: lr.st !== 'obs', text: lr.n || '', keep, needPhoto: lr.st !== 'rev', multi: 1,
     del: () => actUnits(id, [u], un => { const ss = un.subs[i]; ss.h = ss.h.filter(x => x.w !== lr.w); }, `Registro eliminado · ${subName(id, i)} · ${uName(id, u)}`) },
-    ({ w, text, photos, keep: kp, to }) => { if (to != null && to !== u) return moveRec(id, u, to, i, lr, { w, text, photos, keep: kp }); actUnits(id, [u], un => {
+    ({ w, text, photos, keep: kp, to, sub }) => { if ((to != null && to !== u) || (sub != null && sub !== i) || kp.some(q => q.mv)) return moveRec2(id, u, i, lr, { w, text, photos, keep: kp, tu: to != null ? to : u, ti: sub != null ? sub : i }); actUnits(id, [u], un => {
       const ss = un.subs[i]; ss.h = ss.h.filter(x => x.w !== lr.w && x.w !== w);
       const all = [...kp, ...photos], x = { ...lr, w, at: new Date().toISOString() }; if (STORE.me) x.by = STORE.me;
       if (text) x.n = text; else delete x.n;
       if (all.length) { x.p = all.map(p => p.id); const pt = all.map(p => p.t || ''); if (pt.some(Boolean)) x.pt = pt; else delete x.pt; } else { delete x.p; delete x.pt; }
       ss.h.push(x); ss.h.sort((a, b) => a.w - b.w);
     }, `Registro editado · ${subName(id, i)} · ${uName(id, u)}`); });
+}
+function moveRec2(id, u, i, lr, { w, text, photos, keep, tu, ti }) {
+  const sel = keep.filter(p => p.mv), part = sel.length > 0;
+  if (part && tu === u && ti === i) return toastInfo('Elige la partida o el elemento al que van las fotos marcadas.');
+  const moving = part ? sel : [...keep, ...photos], staying = part ? [...keep.filter(p => !p.mv), ...photos] : [];
+  const now = new Date().toISOString(), by = STORE.me;
+  const setP = (x, arr) => { if (arr.length) { x.p = arr.map(p => p.id); const t = arr.map(p => p.t || ''); if (t.some(Boolean)) x.pt = t; else delete x.pt; } else { delete x.p; delete x.pt; } };
+  const fromTxt = `${subName(id, i)}${tu !== u ? ' · ' + uName(id, u) : ''}`;
+  const doSrc = un => { const ss = un.subs[i]; ss.h = ss.h.filter(r => r.w !== lr.w);
+    if (part) { const x = { ...lr, w, at: now }; if (by) x.by = by; if (text) x.n = text; else delete x.n; setP(x, staying); ss.h.push(x); ss.h.sort((a, b) => a.w - b.w); } };
+  const doDst = un => { const ts = un.subs[ti], ex = ts.h.find(r => r.w === w && r.st !== 'pend');
+    if (ex) { const all = [...(ex.p || []).map((q, k) => ({ id: q, t: (ex.pt || [])[k] || '' })), ...moving]; setP(ex, all); ex.at = now; if (by) ex.by = by; ex.n = (ex.n ? ex.n + ' · ' : '') + `(fotos movidas desde ${fromTxt})`; }
+    else { const x = { ...lr, w, at: now }; if (by) x.by = by; x.n = (!part && text ? text + ' · ' : '') + `(movido desde ${fromTxt})`; setP(x, moving); ts.h = ts.h.filter(r => r.w !== w); ts.h.push(x); ts.h.sort((a, b) => a.w - b.w); } };
+  actUnits(id, [u, tu], (un, k) => { if (k === u) doSrc(un); if (k === tu) doDst(un); },
+    `${part ? plural(moving.length, 'foto movida', 'fotos movidas') : 'Registro movido'} · ${subName(id, i)} → ${subName(id, ti)}${tu !== u ? ' · ' + uName(id, tu) : ''}`);
+  const gids = moving.map(p => p.id).filter(p => p.startsWith('g:')).map(p => p.slice(2));
+  if (STORE.mode === 'gas' && gids.length) { const m = photoMeta({ id, units: [tu], i: ti, st: LAB[lr.st] }, moving[0] && moving[0].t); STORE.gas('movePhotos', gids, m).catch(() => {}); }
 }
 function moveRec(id, u, to, i, lr, { w, text, photos, keep }) {
   const all = [...keep, ...photos], x = { ...lr, w, at: new Date().toISOString() }; if (STORE.me) x.by = STORE.me;
@@ -2674,11 +2694,12 @@ function recordBox(o, done) {
   let html = '';
   if (o.weekPick) { const tw = Math.max(1, Math.min(todayWeek(), maxWeek())), def = o.week || Math.min(W, tw), prog = o.prog; let opt = ''; for (let w = 1; w <= tw; w++) { const tag = prog ? (w > prog.end ? ` · +${w - prog.end} sem atraso` : w < prog.start ? ' · adelantado' : ' · en plazo') : ''; opt += `<option value="${w}"${w === def ? ' selected' : ''}>Semana ${w} (${weekRange(w)})${tag}</option>`; } html += `<label class="wpick">Semana en que se ejecutó y recibió<select id="modalWeek">${opt}</select></label>`; }
   if (o.moveTo) { const mid = o.moveTo.id; html += `<label class="wpick">Elemento (cámbialo si el registro corresponde a otro)<select id="mMove">${DEF[mid].units.map((_, k) => `<option value="${k}"${k === o.moveTo.u ? ' selected' : ''}>${esc(uName(mid, k))}${k === o.moveTo.u ? ' (actual)' : ''}</option>`).join('')}</select></label>`; }
+  if (o.moveTo && Number.isInteger(o.moveTo.i)) { const K = KIND[DEF[o.moveTo.id].kind]; html += `<label class="wpick">Partida (cámbiala si las fotos son de otra partida)<select id="mSub">${K.map((nm, k) => `<option value="${k}"${k === o.moveTo.i ? ' selected' : ''}>${esc(nm)}${k === o.moveTo.i ? ' (actual)' : ''}</option>`).join('')}</select></label><p class="mvhint">Para mover solo algunas fotos, márcalas con ↪ y elige la partida o el elemento correcto. Si no marcas ninguna, se mueve el registro completo.</p>`; }
   if (o.needText || o.optText) html += `<label class="wpick">${o.needText ? 'Observación' : 'Nota / observación (opcional)'}<textarea id="mText" rows="3" placeholder="${o.needText ? 'Qué falta corregir, ubicación, eje…' : 'Ej.: se recibe con observación menor de recubrimiento en eje 5…'}">${esc(o.text || '')}</textarea></label>`;
   html += `<div class="mph"><div class="mphh"><b>Fotos de respaldo${o.needPhoto && can ? ' <span style="color:#b3262b">(obligatorio)</span>' : ''}</b>${can ? `<span style="display:flex;gap:6px"><label class="b ok">📷 Tomar foto<input type="file" accept="image/*" capture="environment" hidden id="mCam"></label><label class="b">Galería / 360°<input type="file" accept="image/*" multiple hidden id="mFile"></label></span>` : ''}</div><div class="thumbs" id="mThumbs"></div>
     <div class="mphn" id="mNote">${can ? (o.multi > 1 ? `Las fotos quedan asociadas a los ${o.multi} elementos.` : 'Toma la foto con la cámara o elige de la galería. Las fotos 360° (formato 2:1 de Insta360, Ricoh Theta, etc.) se detectan solas y se ven en visor esférico.') : 'Tu acceso no permite subir fotos (se necesita rol Colaborador o Editor). El registro se guardará sin foto.'}</div></div>`;
   ex.innerHTML = html;
-  const paint = () => { $('mThumbs').innerHTML = keep.map((p, k) => `<span class="mth"><img src="${photoUrl(p.id)}" data-gid="${p.id.startsWith('g:') ? p.id : ''}"><button data-rk="${k}" title="Eliminar esta foto">×</button><small>${esc(p.t ? fmtTS(p.t) : 'guardada')}</small></span>`).join('') + photos.map((p, k) => `<span class="mth${p.is360 ? ' p360' : ''}"><img src="${p.url}"><button data-rm="${k}" title="Quitar">×</button><small>${esc(fmtTS(p.t))}</small></span>`).join(''); };
+  const paint = () => { $('mThumbs').innerHTML = keep.map((p, k) => `<span class="mth"><img src="${photoUrl(p.id)}" data-gid="${p.id.startsWith('g:') ? p.id : ''}"><button data-rk="${k}" title="Eliminar esta foto">×</button>${o.moveTo ? `<button class="mvb${p.mv ? ' on' : ''}" data-mvp="${k}" title="Marcar esta foto para moverla">↪</button>` : ''}<small>${esc(p.t ? fmtTS(p.t) : 'guardada')}</small></span>`).join('') + photos.map((p, k) => `<span class="mth${p.is360 ? ' p360' : ''}"><img src="${p.url}"><button data-rm="${k}" title="Quitar">×</button><small>${esc(fmtTS(p.t))}</small></span>`).join(''); };
   if (can) {
     const onPick = async (ev, fromCam) => {
       const files = [...ev.target.files]; ev.target.value = ''; if (!files.length) return;
@@ -2695,7 +2716,7 @@ function recordBox(o, done) {
     };
     $('mCam').onchange = ev => onPick(ev, true);
     $('mFile').onchange = ev => onPick(ev, false);
-    $('mThumbs').onclick = ev => { const rk = ev.target.closest('[data-rk]'); if (rk) { keep.splice(+rk.dataset.rk, 1); paint(); return; } const b = ev.target.closest('[data-rm]'); if (b) { URL.revokeObjectURL(photos[+b.dataset.rm].url); photos.splice(+b.dataset.rm, 1); paint(); } };
+    $('mThumbs').onclick = ev => { const mvb = ev.target.closest('[data-mvp]'); if (mvb) { const q = keep[+mvb.dataset.mvp]; q.mv = !q.mv; paint(); return; } const rk = ev.target.closest('[data-rk]'); if (rk) { keep.splice(+rk.dataset.rk, 1); paint(); return; } const b = ev.target.closest('[data-rm]'); if (b) { URL.revokeObjectURL(photos[+b.dataset.rm].url); photos.splice(+b.dataset.rm, 1); paint(); } };
   }
   const close = () => { $('modal').hidden = true; photos.forEach(p => URL.revokeObjectURL(p.url)); $('modalYes').className = 'b ok'; };
   $('modalNo').onclick = close;
@@ -2707,9 +2728,9 @@ function recordBox(o, done) {
     const ids = [];
     try { for (let k = 0; k < photos.length; k++) { $('mNote').textContent = `Guardando foto ${k + 1} de ${photos.length}…`; ids.push({ id: STORE.mode === 'gas' || STORE.mode === 'db' ? await obQueuePhoto(photos[k].blob, photos[k].t, photoMeta(o.ctx, photos[k].t)) : await storePhoto(photos[k].blob), t: photos[k].t }); } }
     catch (e) { $('mNote').textContent = 'No se pudo subir la foto' + (e && e.code === 'too_large' ? ' (muy pesada)' : e && e.code === 'quota_or_state' ? ' (sin espacio de almacenamiento)' : '') + '. Intenta de nuevo.'; $('mNote').style.color = '#b3262b'; $('modalYes').disabled = false; $('modalNo').disabled = false; return; }
-    $('modalNo').disabled = false; close(); done({ w, text, photos: ids, keep, to: $('mMove') ? +$('mMove').value : null });
+    $('modalNo').disabled = false; close(); done({ w, text, photos: ids, keep, to: $('mMove') ? +$('mMove').value : null, sub: $('mSub') ? +$('mSub').value : null });
   };
-  if (o.keep) { paint(); hydrate(); }
+  if (o.keep) { paint(); hydrate(); if ($('mThumbs') && !$('mThumbs').onclick) $('mThumbs').onclick = ev => { const mvb = ev.target.closest('[data-mvp]'); if (mvb) { const q = keep[+mvb.dataset.mvp]; q.mv = !q.mv; paint(); return; } const rk = ev.target.closest('[data-rk]'); if (rk) { keep.splice(+rk.dataset.rk, 1); paint(); } }; }
   if (o.del) { const d = document.createElement('button'); d.className = 'b ghost'; d.style.cssText = 'color:#b3262b;margin-top:10px'; d.textContent = '🗑 Eliminar este registro'; d.onclick = () => { if (!d.dataset.ok) { d.dataset.ok = 1; d.textContent = '⚠ Confirmar: eliminar el registro (las fotos quedan en Drive)'; d.style.fontWeight = '600'; return; } close(); o.del(); }; ex.appendChild(d); }
   if (o.autoCam && can && $('mCam')) { try { $('mCam').click(); } catch (e) {} }
   setTimeout(() => (o.needText ? $('mText') : $('modalYes')).focus(), 0);
