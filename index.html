@@ -424,6 +424,8 @@ textarea.notes{width:100%;min-height:70px;border:1px solid var(--line);border-ra
 
 .mth{position:relative}.mth .mvb{position:absolute;left:2px;top:2px;width:22px;height:22px;border-radius:6px;border:1px solid #fff;background:rgba(40,48,56,.7);color:#fff;font-size:13px;line-height:18px;padding:0;cursor:pointer}.mth .mvb.on{background:#0072B2}.mvhint{font-size:12px;color:#5b6672;margin:-4px 0 8px}
 
+.pmth{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}.pmth .mth{cursor:pointer;border:3px solid transparent;border-radius:8px;padding:2px;text-align:center}.pmth .mth img{width:72px;height:72px;object-fit:cover;border-radius:6px;display:block}.pmth .mth.pmon{border-color:#0072B2}.pmth small{font-size:11px;color:#46505a}
+
 /* ================= capa ejecutiva ================= */
 :root{
   --bg:#f2f4f7; --panel:#ffffff; --ink:#0f1b2a; --ink2:#4a5768; --ink3:#7d8896; --line:#e4e8ee; --soft:#f6f8fa;
@@ -2138,7 +2140,7 @@ function unitCards(id, u) {
     else { acts = `<div class="r">${B('xobsopen', 'obs', 'Observar')}${B('xok', 'ok', '✓ Dar OK')}</div>`; const ex = []; if (eff === 'pend') ex.push(B('xrev', 'ghost', 'Marcar entregado')); if (r) ex.push(B('xundo', 'ghost', 'Deshacer')); if (edit) ex.unshift(edit); if (ex.length) acts += `<div class="r">${ex.join('')}</div>`; }
     const of = false ? `<div class="oform"><textarea id="obsTxt" placeholder="Describe la observación…"></textarea><div class="r"><button class="b ghost" data-act="xobscancel">Cancelar</button><button class="b obs" data-act="xobssave" data-i="${i}">Registrar observación</button></div></div>` : '';
     const PR = (un.prot || []).map((x, k) => ({ ...x, k })).filter(x => x.s === i);
-    const prot = `<div class="cprot">${PR.map(x => `<div class="cpi"><span>📄 Protocolo · sem ${x.w}${x.by ? ' · ' + esc(who(x.by)) : ''}</span>${thumbs(x.p, 40, x.pt)}<button class="b ghost xdel" data-act="protdel" data-id="${id}" data-u="${u}" data-k="${x.k}" title="Eliminar protocolo">🗑</button></div>`).join('')}${B('protadd', 'ghost cpb', PR.length ? '📄 + Otro protocolo' : '📄 Foto protocolo firmado')}</div>`;
+    const prot = `<div class="cprot">${PR.map(x => `<div class="cpi"><span>📄 Protocolo · sem ${x.w}${x.by ? ' · ' + esc(who(x.by)) : ''}</span>${thumbs(x.p, 40, x.pt)}<button class="b ghost" data-act="protmv" data-id="${id}" data-u="${u}" data-k="${x.k}" title="Pasar fotos al registro fotográfico"${lk ? ' disabled' : ''}>↪ A registro</button><button class="b ghost xdel" data-act="protdel" data-id="${id}" data-u="${u}" data-k="${x.k}" title="Eliminar protocolo">🗑</button></div>`).join('')}${B('protadd', 'ghost cpb', PR.length ? '📄 + Otro protocolo' : '📄 Foto protocolo firmado')}</div>`;
     return `<div class="card e-${ecls}${i === nextI ? ' next' : ''}"><div class="num">${eff === 'ok' ? '✓' : i + 1}</div><div class="cbody"><div class="cname">${esc(subName(id, i))}</div>${badge}${author}${note}${of}${prot}</div><div class="cact">${acts}</div></div>`;
   }).join('');
   ensureNames(ids);
@@ -2175,7 +2177,40 @@ let popHist = false;
 function protHtml(id, u, lk) {
   const P = (S.els[id].units[u].prot || []).map((x, k) => ({ ...x, k })).filter(x => !Number.isInteger(x.s)); if (!P.length) return '';
   return `<div class="pprot"><div class="pph"><div><b>📄 Protocolos sin partida asignada</b><span>Cargados antes de separar por partida</span></div></div>
-    ${P.map(x => `<div class="ppi"><div class="ppm">Sem ${x.w}${x.by ? ' · ' + esc(who(x.by)) : ''}${x.at ? ' · ' + fmtTS(x.at) : ''}${x.n ? `<div class="inote">${esc(x.n)}</div>` : ''}</div>${thumbs(x.p, 54, x.pt)}<button class="b ghost xdel" data-act="protdel" data-id="${id}" data-u="${u}" data-k="${x.k}">🗑</button></div>`).join('')}</div>`;
+    ${P.map(x => `<div class="ppi"><div class="ppm">Sem ${x.w}${x.by ? ' · ' + esc(who(x.by)) : ''}${x.at ? ' · ' + fmtTS(x.at) : ''}${x.n ? `<div class="inote">${esc(x.n)}</div>` : ''}</div>${thumbs(x.p, 54, x.pt)}<button class="b ghost" data-act="protmv" data-id="${id}" data-u="${u}" data-k="${x.k}"${lk ? ' disabled' : ''}>↪ A registro</button><button class="b ghost xdel" data-act="protdel" data-id="${id}" data-u="${u}" data-k="${x.k}">🗑</button></div>`).join('')}</div>`;
+}
+function protMove(id, u, k) {
+  const un = S.els[id].units[u], x = un.prot[k]; if (!x) return;
+  const K = KIND[DEF[id].kind], si = Number.isInteger(x.s) ? x.s : 0;
+  const ex = $('modalExtra'), sel = x.p.map(() => true);
+  $('modalTxt').textContent = `Pasar fotos del protocolo (sem ${x.w}) al registro fotográfico de una partida · ${uName(id, u)}`;
+  $('modalYes').textContent = 'Mover fotos'; $('modalYes').className = 'b ok'; $('modalYes').disabled = false; $('modal').hidden = false;
+  const paint = () => {
+    ex.innerHTML = `<label class="wpick">Partida<select id="pmSub">${K.map((nm, i) => `<option value="${i}"${i === si ? ' selected' : ''}>${esc(nm)}</option>`).join('')}</select></label>
+    <label class="wpick">Estado del registro (si la partida no tiene registro esa semana)<select id="pmSt"><option value="rev">Entregado</option><option value="ok">OK ITO</option></select></label>
+    <p class="mvhint">Toca las fotos para elegir cuáles se mueven (las marcadas en azul). Las demás se quedan en el protocolo.</p>
+    <div class="pmth">${x.p.map((pid, i) => `<span class="mth${sel[i] ? ' pmon' : ''}" data-pk="${i}"><img src="${/^[gq]:/.test(pid) ? BLANK : esc(photoUrl(pid))}"${pid.startsWith('g:') ? ` data-gid="${esc(pid)}"` : pid.startsWith('q:') ? ` data-qid="${esc(pid)}"` : ''}><small>${sel[i] ? '✓ mover' : 'se queda'}</small></span>`).join('')}</div>`;
+    const keepSub = $('pmSub').value; hydrate();
+    ex.querySelector('.pmth').onclick = ev => { const s = ev.target.closest('[data-pk]'); if (!s) return; const v = $('pmSub').value, st = $('pmSt').value; sel[+s.dataset.pk] = !sel[+s.dataset.pk]; paint(); $('pmSub').value = v; $('pmSt').value = st; };
+  };
+  paint();
+  const close = () => { $('modal').hidden = true; ex.innerHTML = ''; };
+  $('modalNo').onclick = close;
+  $('modalYes').onclick = () => {
+    const ti = +$('pmSub').value, st = $('pmSt').value, idx = sel.map((v, i) => v ? i : -1).filter(i => i >= 0);
+    if (!idx.length) return;
+    close();
+    const now = new Date().toISOString(), by = STORE.me;
+    actUnits(id, [u], un2 => {
+      const pr = un2.prot[k]; if (!pr) return;
+      const mv = idx.map(i => ({ id: pr.p[i], t: (pr.pt || [])[i] || '' }));
+      const restP = pr.p.filter((_, i) => !sel[i]), restT = (pr.pt || []).filter((_, i) => !sel[i]);
+      if (restP.length) { pr.p = restP; if (restT.some(Boolean)) pr.pt = restT; else delete pr.pt; } else un2.prot.splice(k, 1);
+      const ts = un2.subs[ti], exr = ts.h.find(r => r.w === pr.w && r.st !== 'pend');
+      if (exr) { const all = [...(exr.p || []).map((q, j) => ({ id: q, t: (exr.pt || [])[j] || '' })), ...mv]; exr.p = all.map(q => q.id); const t = all.map(q => q.t); if (t.some(Boolean)) exr.pt = t; else delete exr.pt; exr.at = now; if (by) exr.by = by; exr.n = (exr.n ? exr.n + ' · ' : '') + '(fotos movidas desde protocolo)'; }
+      else { const r = { st, w: pr.w, at: now, n: '(fotos movidas desde protocolo)', p: mv.map(q => q.id) }; const t = mv.map(q => q.t); if (t.some(Boolean)) r.pt = t; if (by) r.by = by; ts.h = ts.h.filter(q => q.w !== pr.w); ts.h.push(r); ts.h.sort((a, b) => a.w - b.w); }
+    }, `${plural(idx.length, 'foto pasada', 'fotos pasadas')} de protocolo a ${subName(id, ti)} · ${uName(id, u)}`);
+  };
 }
 function protAdd(id, u, si) {
   const nm = uName(id, u), pn = Number.isInteger(si) ? subName(id, si) : '';
@@ -2562,13 +2597,13 @@ function moveRec2(id, u, i, lr, { w, text, photos, keep, tu, ti }) {
   const fromTxt = `${subName(id, i)}${tu !== u ? ' · ' + uName(id, u) : ''}`;
   const doSrc = un => { const ss = un.subs[i]; ss.h = ss.h.filter(r => r.w !== lr.w);
     if (part) { const x = { ...lr, w, at: now }; if (by) x.by = by; if (text) x.n = text; else delete x.n; setP(x, staying); ss.h.push(x); ss.h.sort((a, b) => a.w - b.w); } };
-  const doDst = un => { const ts = un.subs[ti], ex = ts.h.find(r => r.w === w && r.st !== 'pend');
+  const doDst = un => { if (ti === -1) { const x = { s: i, p: moving.map(p => p.id), w, at: now }; const t = moving.map(p => p.t || ''); if (t.some(Boolean)) x.pt = t; if (by) x.by = by; un.prot = un.prot || []; un.prot.push(x); return; } const ts = un.subs[ti], ex = ts.h.find(r => r.w === w && r.st !== 'pend');
     if (ex) { const all = [...(ex.p || []).map((q, k) => ({ id: q, t: (ex.pt || [])[k] || '' })), ...moving]; setP(ex, all); ex.at = now; if (by) ex.by = by; ex.n = (ex.n ? ex.n + ' · ' : '') + `(fotos movidas desde ${fromTxt})`; }
     else { const x = { ...lr, w, at: now }; if (by) x.by = by; x.n = (!part && text ? text + ' · ' : '') + `(movido desde ${fromTxt})`; setP(x, moving); ts.h = ts.h.filter(r => r.w !== w); ts.h.push(x); ts.h.sort((a, b) => a.w - b.w); } };
   actUnits(id, [u, tu], (un, k) => { if (k === u) doSrc(un); if (k === tu) doDst(un); },
-    `${part ? plural(moving.length, 'foto movida', 'fotos movidas') : 'Registro movido'} · ${subName(id, i)} → ${subName(id, ti)}${tu !== u ? ' · ' + uName(id, tu) : ''}`);
+    `${part ? plural(moving.length, 'foto movida', 'fotos movidas') : 'Registro movido'} · ${subName(id, i)} → ${ti === -1 ? 'protocolo' : subName(id, ti)}${tu !== u ? ' · ' + uName(id, tu) : ''}`);
   const gids = moving.map(p => p.id).filter(p => p.startsWith('g:')).map(p => p.slice(2));
-  if (STORE.mode === 'gas' && gids.length) { const m = photoMeta({ id, units: [tu], i: ti, st: LAB[lr.st] }, moving[0] && moving[0].t); STORE.gas('movePhotos', gids, m).catch(() => {}); }
+  if (STORE.mode === 'gas' && gids.length) { const m = photoMeta({ id, units: [tu], i: ti === -1 ? i : ti, st: ti === -1 ? 'Protocolo' : LAB[lr.st] }, moving[0] && moving[0].t); STORE.gas('movePhotos', gids, m).catch(() => {}); }
 }
 function moveRec(id, u, to, i, lr, { w, text, photos, keep }) {
   const all = [...keep, ...photos], x = { ...lr, w, at: new Date().toISOString() }; if (STORE.me) x.by = STORE.me;
@@ -2694,7 +2729,7 @@ function recordBox(o, done) {
   let html = '';
   if (o.weekPick) { const tw = Math.max(1, Math.min(todayWeek(), maxWeek())), def = o.week || Math.min(W, tw), prog = o.prog; let opt = ''; for (let w = 1; w <= tw; w++) { const tag = prog ? (w > prog.end ? ` · +${w - prog.end} sem atraso` : w < prog.start ? ' · adelantado' : ' · en plazo') : ''; opt += `<option value="${w}"${w === def ? ' selected' : ''}>Semana ${w} (${weekRange(w)})${tag}</option>`; } html += `<label class="wpick">Semana en que se ejecutó y recibió<select id="modalWeek">${opt}</select></label>`; }
   if (o.moveTo) { const mid = o.moveTo.id; html += `<label class="wpick">Elemento (cámbialo si el registro corresponde a otro)<select id="mMove">${DEF[mid].units.map((_, k) => `<option value="${k}"${k === o.moveTo.u ? ' selected' : ''}>${esc(uName(mid, k))}${k === o.moveTo.u ? ' (actual)' : ''}</option>`).join('')}</select></label>`; }
-  if (o.moveTo && Number.isInteger(o.moveTo.i)) { const K = KIND[DEF[o.moveTo.id].kind]; html += `<label class="wpick">Partida (cámbiala si las fotos son de otra partida)<select id="mSub">${K.map((nm, k) => `<option value="${k}"${k === o.moveTo.i ? ' selected' : ''}>${esc(nm)}${k === o.moveTo.i ? ' (actual)' : ''}</option>`).join('')}</select></label><p class="mvhint">Para mover solo algunas fotos, márcalas con ↪ y elige la partida o el elemento correcto. Si no marcas ninguna, se mueve el registro completo.</p>`; }
+  if (o.moveTo && Number.isInteger(o.moveTo.i)) { const K = KIND[DEF[o.moveTo.id].kind]; html += `<label class="wpick">Partida (cámbiala si las fotos son de otra partida)<select id="mSub">${K.map((nm, k) => `<option value="${k}"${k === o.moveTo.i ? ' selected' : ''}>${esc(nm)}${k === o.moveTo.i ? ' (actual)' : ''}</option>`).join('')}<option value="-1">📄 Protocolo de esta partida</option></select></label><p class="mvhint">Para mover solo algunas fotos, márcalas con ↪ y elige la partida o el elemento correcto. Si no marcas ninguna, se mueve el registro completo.</p>`; }
   if (o.needText || o.optText) html += `<label class="wpick">${o.needText ? 'Observación' : 'Nota / observación (opcional)'}<textarea id="mText" rows="3" placeholder="${o.needText ? 'Qué falta corregir, ubicación, eje…' : 'Ej.: se recibe con observación menor de recubrimiento en eje 5…'}">${esc(o.text || '')}</textarea></label>`;
   html += `<div class="mph"><div class="mphh"><b>Fotos de respaldo${o.needPhoto && can ? ' <span style="color:#b3262b">(obligatorio)</span>' : ''}</b>${can ? `<span style="display:flex;gap:6px"><label class="b ok">📷 Tomar foto<input type="file" accept="image/*" capture="environment" hidden id="mCam"></label><label class="b">Galería / 360°<input type="file" accept="image/*" multiple hidden id="mFile"></label></span>` : ''}</div><div class="thumbs" id="mThumbs"></div>
     <div class="mphn" id="mNote">${can ? (o.multi > 1 ? `Las fotos quedan asociadas a los ${o.multi} elementos.` : 'Toma la foto con la cámara o elige de la galería. Las fotos 360° (formato 2:1 de Insta360, Ricoh Theta, etc.) se detectan solas y se ven en visor esférico.') : 'Tu acceso no permite subir fotos (se necesita rol Colaborador o Editor). El registro se guardará sin foto.'}</div></div>`;
@@ -2738,7 +2773,7 @@ function recordBox(o, done) {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || !b.closest('#content, #upop')) return;
   const a = b.dataset.act, id = b.dataset.id, i = b.dataset.i != null ? +b.dataset.i : null;
-  const writeActs = ['okst', 'brev', 'bobs', 'bok', 'bundo', 'bobssave', 'allok', 'xok', 'xrev', 'xundo', 'xobsopen', 'xobssave', 'xdel', 'protadd', 'protdel', 'caras'];
+  const writeActs = ['okst', 'brev', 'bobs', 'bok', 'bundo', 'bobssave', 'allok', 'xok', 'xrev', 'xundo', 'xobsopen', 'xobssave', 'xdel', 'protadd', 'protdel', 'protmv', 'caras'];
   if (writeActs.includes(a)) { const lk = lockReason(); if (lk) { toastInfo(lk); return; } }
   const sel = [...unitSel], tid = b.dataset.id || selId, tu = b.dataset.u != null ? +b.dataset.u : unitView;
   switch (a) {
@@ -2806,6 +2841,7 @@ document.addEventListener('click', e => {
     case 'fpick': pop = { id: b.dataset.id, u: +b.dataset.u }; FIND.open = false; FIND.q = ''; renderPop(); applyVisual(); $('upop').scrollTop = 0; break;
     case 'caras': { const cid = b.dataset.id, cu = +b.dataset.u, nc = caras(cid, cu) === 1 ? 2 : 1; actUnits(cid, [cu], un => { un.c = nc; }, `Moldaje del muro: ${nc} cara${nc > 1 ? 's' : ''} · ${uName(cid, cu)}`); for (const k in QCACHE) delete QCACHE[k]; renderAll(); break; }
     case 'protadd': protAdd(b.dataset.id, +b.dataset.u, b.dataset.i != null && b.dataset.i !== '' ? +b.dataset.i : null); break;
+    case 'protmv': protMove(b.dataset.id, +b.dataset.u, +b.dataset.k); break;
     case 'protdel': { if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = '⚠ ¿Eliminar? Toca otra vez'; b.style.color = '#b3262b'; break; } const k = +b.dataset.k; actUnits(b.dataset.id, [+b.dataset.u], un => { un.prot.splice(k, 1); }, 'Protocolo eliminado'); break; }
     case 'pfocus': { const { id: pid, u: pu } = pop; pop = null; renderPop(); if (selId !== pid) openFrente(pid, { fromModel: true }); unitSel = new Set([pu]); applyVisual(); renderSide(); focusUnit(pid, pu); break; }
     case 'lmode': listAll = b.dataset.f === '1'; renderSide(); break;
