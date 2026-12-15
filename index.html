@@ -426,6 +426,8 @@ textarea.notes{width:100%;min-height:70px;border:1px solid var(--line);border-ra
 
 .pmth{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}.pmth .mth{cursor:pointer;border:3px solid transparent;border-radius:8px;padding:2px;text-align:center}.pmth .mth img{width:72px;height:72px;object-fit:cover;border-radius:6px;display:block}.pmth .mth.pmon{border-color:#0072B2}.pmth small{font-size:11px;color:#46505a}
 
+.pklist{max-height:40vh;overflow:auto;font-size:12px;white-space:pre-wrap;background:#f4f6f8;border-radius:8px;padding:8px;margin:6px 0}
+
 /* ================= capa ejecutiva ================= */
 :root{
   --bg:#f2f4f7; --panel:#ffffff; --ink:#0f1b2a; --ink2:#4a5768; --ink3:#7d8896; --line:#e4e8ee; --soft:#f6f8fa;
@@ -839,12 +841,14 @@ html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}
 <div class="upop" id="upop" role="dialog" aria-modal="true" hidden></div>
 <div class="menu" id="menu" hidden>
   <button data-m="recs">Recepciones registradas (buscar / revisar)</button>
+  <button data-m="protimp">Cargar protocolos escaneados (archivo)…</button>
   <button data-m="exec">Informe ejecutivo (imprimir / PDF)</button>
   <button data-m="csv">Detalle de la semana (CSV)</button>
   <button data-m="json">Respaldo de registros (JSON)</button>
   <button data-m="import" id="mImport">Importar respaldo JSON…</button>
 </div>
 <input type="file" id="fileIn" accept=".json,application/json" hidden>
+<input type="file" id="protIn" accept=".json,application/json" hidden>
 <div class="modal" id="modal" hidden><div class="mc"><p id="modalTxt"></p><div id="modalExtra"></div><div class="acts"><button class="b" id="modalNo">Cancelar</button><button class="b ok" id="modalYes">Confirmar</button></div></div></div>
 <div class="gantt exec" id="execOv" hidden><div class="gcard">
   <div class="ghead"><div><h3>Informe ejecutivo · Obra gruesa</h3><span id="eSub"></span></div>
@@ -2957,10 +2961,52 @@ $('menu').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; hideMenu();
   if (b.dataset.m === 'exec') openExec();
   if (b.dataset.m === 'recs') openRecs();
+  if (b.dataset.m === 'protimp') $('protIn').click();
   if (b.dataset.m === 'csv') offer(`copec-la-dehesa-og-semana-${W}.csv`, csvWeek());
   if (b.dataset.m === 'json') offer(`copec-la-dehesa-og-registros.json`, JSON.stringify({ proyecto: MODEL.project, exportado: new Date().toISOString(), docs: allDocs(), notes: Object.fromEntries(Object.entries(S.els).filter(([, e]) => e.note).map(([id, e]) => [id, e.note])) }, null, 1));
   if (b.dataset.m === 'import') $('fileIn').click();
   if (b.dataset.m === 'cfg') apiCfg(true).then(c => { if (c) location.reload(); });
+});
+/* ---- carga de protocolos escaneados (paquete preparado por Claude) ---- */
+async function dataToBlob(d) { return await (await fetch(d)).blob(); }
+async function importProtocols(pk) {
+  if (pk.imgs) for (const x of pk.items || []) if (!x.img) x.img = pk.imgs[x.ref];
+  const items = (pk.items || []).filter(x => S.els[x.f] && S.els[x.f].units[x.u] && S.els[x.f].units[x.u].subs[x.i]);
+  if (!items.length) return toastInfo('El archivo no trae protocolos que calcen con el modelo.');
+  const lista = items.map(x => `• ${x.ref || ''} ${subName(x.f, x.i)} · ${uName(x.f, x.u)} · sem ${x.w}`).join('\n');
+  $('modalTxt').textContent = `Cargar ${items.length} protocolos firmados. Cada uno se adjunta a su partida y deja la partida como ${LAB.ok} en su semana (si ya tenía ese estado, no se duplica).`;
+  $('modalExtra').innerHTML = `<pre class="pklist">${esc(lista)}</pre>`;
+  $('modalYes').textContent = 'Cargar protocolos'; $('modalYes').className = 'b ok'; $('modalYes').disabled = false; $('modal').hidden = false;
+  $('modalNo').onclick = () => { $('modal').hidden = true; $('modalExtra').innerHTML = ''; };
+  $('modalYes').onclick = async () => {
+    $('modal').hidden = true; $('modalExtra').innerHTML = '';
+    let ok = 0, skip = 0, fail = 0; const upC = {};
+    for (const [k, x] of items.entries()) {
+      const un0 = S.els[x.f].units[x.u];
+      if ((un0.prot || []).some(p => p.n === x.n)) { skip++; continue; }
+      toastInfo(`Subiendo protocolo ${k + 1} de ${items.length}…`);
+      try {
+        const blob = await dataToBlob(x.img), t = x.fecha ? new Date(x.fecha + 'T12:00:00').toISOString() : new Date().toISOString();
+        const ck = (x.ref || x.img.slice(-64)) + '|' + x.f; let id = upC[ck];
+        const grp = items.filter(y => y.f === x.f && (y.ref ? y.ref === x.ref : y.img === x.img)).map(y => y.u);
+        if (!id) { try { id = await storePhoto(blob, photoMeta({ id: x.f, units: [...new Set(grp)], i: x.i, prot: true, st: 'Protocolo' }, t)); } catch (e2) { if (STORE.mode === 'gas') throw e2; id = x.img; } upC[ck] = id; }
+        actUnits(x.f, [x.u], un => {
+          un.prot = un.prot || [];
+          const pr = { s: x.i, p: [id], w: x.w, at: t, n: x.n }; if (STORE.me) pr.by = STORE.me; un.prot.push(pr);
+          const ss = un.subs[x.i], ex = ss.h.find(r => r.w === x.w && r.st !== 'pend');
+          if (!ex) { const r = { st: x.st || 'ok', w: x.w, at: t, n: 'Según protocolo firmado' }; if (STORE.me) r.by = STORE.me; ss.h.push(r); ss.h.sort((a, b) => a.w - b.w); }
+          else if (ex.st === 'rev' && (x.st || 'ok') === 'ok') { ex.st = 'ok'; ex.n = (ex.n ? ex.n + ' · ' : '') + 'OK según protocolo firmado'; }
+        }, `Protocolo cargado · ${subName(x.f, x.i)} · ${uName(x.f, x.u)}`);
+        ok++;
+      } catch (e) { console.error(e); fail++; }
+    }
+    toastInfo(`Protocolos cargados: ${ok}${skip ? ` · ya estaban: ${skip}` : ''}${fail ? ` · con error: ${fail} (vuelve a cargar el archivo para reintentar)` : ''}`);
+  };
+}
+$('protIn').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const o = JSON.parse(await f.text()); if (!o || o.tipo !== 'ito-protocolos') throw 0; importProtocols(o); }
+  catch (err) { toastInfo('El archivo no es un paquete de protocolos válido.'); }
 });
 $('fileIn').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f || STORE.mode === 'db') return;
