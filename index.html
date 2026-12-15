@@ -2971,16 +2971,24 @@ $('menu').addEventListener('click', e => {
 async function dataToBlob(d) { return await (await fetch(d)).blob(); }
 async function importProtocols(pk) {
   if (pk.imgs) for (const x of pk.items || []) if (!x.img) x.img = pk.imgs[x.ref];
+  const quitar = (pk.quitar || []).filter(x => S.els[x.f] && S.els[x.f].units[x.u] && S.els[x.f].units[x.u].subs[x.i]);
+  const tieneQ = quitar.filter(x => (S.els[x.f].units[x.u].prot || []).some(p => String(p.n || '').includes(`(${x.ref})`)));
   const items = (pk.items || []).filter(x => S.els[x.f] && S.els[x.f].units[x.u] && S.els[x.f].units[x.u].subs[x.i]);
-  if (!items.length) return toastInfo('El archivo no trae protocolos que calcen con el modelo.');
+  if (!items.length && !tieneQ.length) return toastInfo('El archivo no trae protocolos que calcen con el modelo.');
   const lista = items.map(x => `• ${x.ref || ''} ${subName(x.f, x.i)} · ${uName(x.f, x.u)} · sem ${x.w}`).join('\n');
   $('modalTxt').textContent = `Cargar ${items.length} protocolos firmados. Cada uno se adjunta a su partida y deja la partida como ${LAB.ok} en su semana (si ya tenía ese estado, no se duplica).`;
-  $('modalExtra').innerHTML = `<pre class="pklist">${esc(lista)}</pre>`;
+  const listaQ = tieneQ.map(x => `• ${x.ref} se quita de ${subName(x.f, x.i)} · ${uName(x.f, x.u)}`).join('\n');
+  $('modalExtra').innerHTML = (tieneQ.length ? `<p class="mvhint">Correcciones: protocolos cargados antes en un elemento equivocado</p><pre class="pklist">${esc(listaQ)}</pre>` : '') + `<pre class="pklist">${esc(lista)}</pre>`;
   $('modalYes').textContent = 'Cargar protocolos'; $('modalYes').className = 'b ok'; $('modalYes').disabled = false; $('modal').hidden = false;
   $('modalNo').onclick = () => { $('modal').hidden = true; $('modalExtra').innerHTML = ''; };
   $('modalYes').onclick = async () => {
     $('modal').hidden = true; $('modalExtra').innerHTML = '';
     let ok = 0, skip = 0, fail = 0; const upC = {};
+    for (const x of tieneQ) actUnits(x.f, [x.u], un => {
+      un.prot = (un.prot || []).filter(p => !String(p.n || '').includes(`(${x.ref})`));
+      const quedan = un.prot.some(p => p.s === x.i && p.w === x.w);
+      if (!quedan) { const ss = un.subs[x.i]; ss.h = ss.h.filter(r => !(r.w === x.w && r.n === 'Según protocolo firmado')); }
+    }, `Protocolo ${x.ref} quitado de ${uName(x.f, x.u)}`);
     for (const [k, x] of items.entries()) {
       const un0 = S.els[x.f].units[x.u];
       if ((un0.prot || []).some(p => p.n === x.n)) { skip++; continue; }
