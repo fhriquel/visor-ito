@@ -851,6 +851,8 @@ body.final .legend{display:none}
 .bus{height:88vh}.bq{flex:1;display:flex;align-items:center;gap:8px;border:2px solid #0072B2;border-radius:12px;padding:0 12px}.bq input{flex:1;border:0;outline:0;font-size:18px;height:48px;min-width:0;background:transparent}
 .bch{display:flex;gap:7px;overflow-x:auto;padding:9px 16px 0;flex:none;scrollbar-width:none}.bch button{white-space:nowrap;min-height:42px;padding:0 14px;border:1.5px solid #b6bec6;border-radius:21px;background:#fff;font-size:14px;color:#1b2530;cursor:pointer}.bch button.on{background:#12202e;border-color:#12202e;color:#fff;font-weight:650}
 .brow{display:flex;gap:7px;align-items:stretch}.brow .hrow{flex:1;min-width:0}.brow .hrow .pill{margin-top:4px}.b3d{flex:none;width:56px;margin-top:7px;padding:0!important;font-size:20px!important;line-height:1}.b3d small{display:block;font-size:11px}
+.btil{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:9px}.btil button{display:flex;flex-direction:column;justify-content:center;gap:4px;text-align:left;min-height:72px;padding:10px 14px;border:1.5px solid #b6bec6;border-radius:12px;background:#fff;color:#1b2530;cursor:pointer}.btil b{font-size:15.5px;line-height:1.25}.btil span{font-size:14px;color:#46515c}
+@media (min-width:761px){.bch{flex-wrap:wrap;overflow:visible}}.bmig{display:flex;align-items:center;gap:12px;padding:10px 16px 0;font-size:16px}.bniv{position:sticky;top:-8px;background:#e9edf0;color:#12202e;font-weight:700;font-size:14.5px;display:flex;justify-content:space-between;padding:9px 12px;border-radius:9px;margin-top:12px;z-index:1}.brow.cor{content-visibility:auto;contain-intrinsic-size:auto 78px}
 .beg{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.beg b{width:100%}.ayu ol{font-size:16px;line-height:1.5;padding-left:22px}.ayu li{margin:10px 0}.ayu .b{width:100%;margin-top:8px}
 @media (min-width:1181px){#btnOpc{display:flex;align-items:center;font-weight:600}.tbmore{display:none;position:absolute;top:44px;right:0;width:440px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 44px rgba(13,31,51,.28);padding:12px;z-index:20}.tbmore.open{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tbmore .opch{display:flex;justify-content:space-between;align-items:center;grid-column:1/-1}.tbmore #views,.tbmore .tfilt{grid-column:1/-1}.tbmore .chip{margin:0;min-height:38px;display:flex;align-items:center}.toolbar{right:auto!important;max-width:calc(100% - 270px)!important}}
 @media (max-width:1180px){.toolbar .acc{min-height:48px;font-size:15px;padding:0 16px}.toolbar #btnOpc{min-height:48px}}
@@ -3559,10 +3561,10 @@ const nrm = t => (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036
 const SIN = { zapata: ['zapata', 'fundac'], fundacion: ['fundac', 'zapata', 'cimiento'], pilar: ['pilar', 'columna'], columna: ['columna', 'pilar'], tubo: ['caneria', 'tuber'], tuberia: ['caneria', 'tuber'], caneria: ['caneria', 'tuber'], rociador: ['rociador', 'sprinkler', 'incendio'], sprinkler: ['rociador', 'sprinkler'], pci: ['incendio'], luz: ['luminaria', 'iluminac', 'foco'], luminaria: ['luminaria', 'iluminac'], enchufe: ['enchufe', 'electric'], bano: ['bano', 'sanitari', 'wc'], techo: ['cubierta', 'techumbre', 'cielo'], cubierta: ['cubierta', 'techumbre'], calle: ['pavimento'], vereda: ['vereda', 'baldosa'], alcantarillado: ['alcantarillado', 'aguas servidas', 'camara'], ventana: ['ventana', 'vidrio', 'muro cortina'], puerta: ['puerta'], camara: ['camara'] };
 const NIVS = [['S3', 'S−3'], ['S2', 'S−2'], ['S1', 'S−1'], ['P1', 'Piso 1'], ['P2', 'Piso 2'], ['PT', 'Techumbre'], ['EXT', 'Exterior']], TIPS = [['', 'Todo'], ['OG', 'Obra gruesa'], ['IN', 'Instalaciones'], ['TE', 'Terminaciones'], ['UR', 'Urbanización']];
 const nivDe = d => { const g = d.g.replace(/^[ITU]_/, ''); return g === 'TECH' ? 'PT' : g === 'TUNEL' || g === 'RR' ? ({ 0: 'S3', 1: 'S2', 2: 'S1', 3: 'P1' })[d.lvl] || 'S1' : g === 'PLAYA' || g === 'OOCC' ? 'EXT' : g === 'FACH' ? 'P1' : g; };
-const BQ = { q: '', n: '', t: '', s: false }; let BIDX = null;
+const BQ = { q: '', n: '', t: '', y: '', s: false }; let BIDX = null;
 function bIdx() {
   if (BIDX) return BIDX; BIDX = [];
-  for (const d of ALL) { const f = nrm(`${d.name} ${d.zone ? 'zona ' + d.zone : ''} ${GL[d.g] || ''}`), nv = nivDe(d); d.units.forEach((_, u) => { const nm = nrm(uName(d.id, u)); BIDX.push({ d, u, nm, f, nv, w: new Set((nm + ' ' + f).split(/[^a-z0-9']+/)) }); }); }
+  for (const d of ALL) { const f = nrm(`${d.name} ${d.zone ? 'zona ' + d.zone : ''} ${GL[d.g] || ''}`), nv = nivDe(d); d.units.forEach((_, u) => { const nm = nrm(uName(d.id, u)); BIDX.push({ d, u, nm, f, nv, ty: tipoDe(d, nm), w: new Set((nm + ' ' + f).split(/[^a-z0-9']+/)) }); }); }
   return BIDX;
 }
 function bBusca(menos) {   // menos: cuántas palabras pueden no coincidir
@@ -3570,7 +3572,7 @@ function bBusca(menos) {   // menos: cuántas palabras pueden no coincidir
   const tk = q.split(/[^a-z0-9']+/).filter(t => t && !['eje', 'ejes', 'de', 'del', 'la', 'el', 'en', 'con', 'y', 'entre'].includes(t)); const out = [];
   if (!tk.length && !nv && !BQ.t && !BQ.s) return null;
   for (const x of bIdx()) {
-    if (nv && x.nv !== nv || BQ.t && x.d.disc !== BQ.t || BQ.s && !(inWeek(x.d.id) || fState(x.d.id) === 'atrasado')) continue; let pt = 0, ok = true, f = menos || 0;
+    if (nv && x.nv !== nv || BQ.t && x.d.disc !== BQ.t || BQ.y && x.ty !== BQ.y || BQ.s && !(inWeek(x.d.id) || fState(x.d.id) === 'atrasado')) continue; let pt = 0, ok = true, f = menos || 0;
     for (const t of tk) { if (t.length <= 2 || /^\d+$/.test(t)) { if (x.w.has(t)) { pt += 3; continue; } if (f-- > 0) continue; ok = false; break; }
       const b = t.length > 4 ? t.replace(/(?<=[lrnd])es$|s$/, '') : t, L = SIN[b] || SIN[b.replace(/s$/, '')] || [b]; let h = 0; L.forEach((k, j) => { if (!h) h = x.nm.startsWith(k) ? 6 - j : x.nm.includes(k) ? 4 - j * .5 : x.f.includes(k) ? 1.5 : 0; }); if (!h) { ok = false; break; } pt += h; }
     if (ok && live(x.d.id, x.u)) out.push([pt, x]);
@@ -3578,21 +3580,38 @@ function bBusca(menos) {   // menos: cuántas palabras pueden no coincidir
   return out.sort((a, b) => b[0] - a[0] || a[1].d.lvl - b[1].d.lvl || a[1].d.ws - b[1].d.ws);
 }
 let BREC = []; try { BREC = JSON.parse(localStorage.getItem('ito-brec') || '[]') || []; } catch (e) {}
-const bFila = (d, u) => `<div class="brow"><button class="hrow" data-bid="${d.id}" data-bu="${u}"><b>${esc(uName(d.id, u))}</b><span>${esc(GL[d.g])}${d.zone ? ' · Zona ' + d.zone : ''} · ${esc(d.name)}</span>${pill(uState(d.id, u))}</button><button class="b b3d" data-b3="${d.id}" data-bu="${u}" title="Ver en 3D" aria-label="Ver en 3D">⌖<small>3D</small></button></div>`;
+const bFila = (d, u, corta) => `<div class="brow${corta ? ' cor' : ''}"><button class="hrow" data-bid="${d.id}" data-bu="${u}"><b>${esc(uName(d.id, u))}</b><span>${corta ? (d.zone ? 'Zona ' + d.zone + ' · ' : '') + esc(d.name) : `${esc(GL[d.g])}${d.zone ? ' · Zona ' + d.zone : ''} · ${esc(d.name)}`}</span>${pill(uState(d.id, u))}</button><button class="b b3d" data-b3="${d.id}" data-bu="${u}" title="Ver en 3D" aria-label="Ver en 3D">⌖<small>3D</small></button></div>`;
+/* tipos de elemento dentro de cada disciplina */
+const OGT = [['zap', 'Zapatas', /^zapata/], ['vfu', 'Vigas de fundación', /^viga de fundac/], ['cim', 'Cimientos y otras fundaciones', /^(cimiento|fundac)/], ['pil', 'Pilares y columnas', /^(pilar|columna)/], ['mur', 'Muros', /^muro/], ['vig', 'Vigas', /^viga/], ['rad', 'Radieres', /^radier/], ['los', 'Losas', /^losa/], ['esc', 'Escaleras y rampas', /^(escalera|tramo|rampa)/], ['arr', 'Arriostramientos y diagonales', /^(arriostr|diagonal)/], ['imp', 'Impermeabilización', /^impermeab/], ['pin', 'Pintura intumescente', /^pintura/], ['otr', 'Otros', /./]];
+const tipoDe = (d, nm) => d.disc !== 'OG' ? d.es || 'otr' : d.kind === 'RADIER' ? 'rad' : d.kind === 'PINT' ? 'pin' : OGT.find(t => t[2].test(nm))[0];
+const bPasa = x => (!BQ.n || x.nv === BQ.n) && (!BQ.t || x.d.disc === BQ.t) && (!BQ.s || inWeek(x.d.id) || fState(x.d.id) === 'atrasado') && live(x.d.id, x.u);
+function bTipos() { const c = {}; for (const x of bIdx()) if (bPasa(x)) c[x.ty] = (c[x.ty] || 0) + 1; const L = BQ.t === 'OG' ? OGT.map(t => [t[0], t[1]]) : Object.keys(ESP).filter(k => ESP[k].disc === BQ.t).map(k => [k, ESP[k].n]); return L.filter(t => c[t[0]]).map(t => [...t, c[t[0]]]); }
+const DIN = Object.fromEntries(TIPS), NIN = { S3: 'Subterráneo −3', S2: 'Subterráneo −2', S1: 'Subterráneo −1', P1: 'Piso 1', P2: 'Piso 2', PT: 'Techumbre', EXT: 'Exterior' };
+const bVac = t => `<p class="hvac">${t}</p>${BQ.s ? '<button class="b hmas" data-bs>Buscar en todas las semanas</button>' : ''}${BQ.n ? '<button class="b hmas" data-bn="' + BQ.n + '">Buscar en todos los niveles</button>' : ''}`;
 function bLista() {
-  let R = bBusca(), apr = false; const el = $('busL'); if (R && !R.length) { R = bBusca(1); apr = R.length > 0; }
-  if (!R) { const L = BREC.filter(([i, u]) => DEF[i] && DEF[i].units[u]); el.innerHTML = `${L.length ? `<h4>Últimos que abriste</h4>${L.map(([i, u]) => bFila(DEF[i], u)).join('')}` : ''}<div class="beg"><b>Ejemplos</b>${['zapata 5 C', 'pilar 5 D s-2', 'viga eje D s-3', 'cámara', 'puerta baño', 'luminaria piso 1'].map(t => `<button class="b" data-bej="${t}">${t}</button>`).join('')}</div>`; return; }
-  el.innerHTML = R.length ? `${apr ? '<p>No hay uno igual. Estos son los más parecidos:</p>' : ''}<h4>${nint(R.length)} ${R.length === 1 ? 'elemento' : 'elementos'}${R.length > 60 ? ' · se ven los 60 más parecidos' : ''}</h4>${R.slice(0, 60).map(([, x]) => bFila(x.d, x.u)).join('')}` : '<p class="hvac">No encontré ese elemento. Prueba con menos palabras, por ejemplo el tipo y un eje.</p>';
+  const el = $('busL'); let R = bBusca(), apr = false; const q = BQ.q.trim();
+  if (!q && !BQ.t) { const L = BREC.filter(([i, u]) => DEF[i] && DEF[i].units[u]);   // paso 1: disciplina
+    el.innerHTML = `<h4>¿Qué vas a revisar?</h4><div class="btil">${TIPS.slice(1).map(([k, t]) => `<button data-bt="${k}"><b>${t}</b></button>`).join('')}</div>${L.length ? `<h4>Últimos que abriste</h4>${L.map(([i, u]) => bFila(DEF[i], u)).join('')}` : ''}`; return; }
+  if (!q && !BQ.y) { const T = bTipos();   // paso 2: tipo de elemento
+    el.innerHTML = T.length ? `<h4>${DIN[BQ.t]}: elige el tipo</h4><div class="btil">${T.map(([k, t, n]) => `<button data-by="${k}"><b>${esc(t)}</b><span>${nint(n)}</span></button>`).join('')}</div>` : bVac('No hay elementos con estos filtros.'); return; }
+  if (R && !R.length && q) { R = bBusca(1); apr = R.length > 0; }
+  if (!R || !R.length) { el.innerHTML = bVac('No hay elementos con esos datos. Prueba con menos palabras.'); return; }
+  if (BQ.y && !apr) {   // paso 3: todos los elementos del tipo, ordenados por nivel y eje
+    const O = NIVS.map(n => n[0]), L = R.map(r => r[1]).sort((a, b) => O.indexOf(a.nv) - O.indexOf(b.nv) || a.nm.localeCompare(b.nm, 'es', { numeric: true })); let nv = null, h = `<h4>${nint(L.length)} ${L.length === 1 ? 'elemento' : 'elementos'}</h4>`; const cn = {}; L.forEach(x => { cn[x.nv] = (cn[x.nv] || 0) + 1; });
+    for (const x of L) { if (x.nv !== nv) { nv = x.nv; h += `<div class="bniv">${NIN[nv] || nv}<span>${nint(cn[nv])}</span></div>`; } h += bFila(x.d, x.u, true); } el.innerHTML = h; return; }
+  el.innerHTML = `${apr ? '<p>No hay uno igual. Estos son los más parecidos:</p>' : ''}<h4>${nint(R.length)} ${R.length === 1 ? 'elemento' : 'elementos'}${R.length > 60 ? ' · se ven los 60 más parecidos' : ''}</h4>${R.slice(0, 60).map(([, x]) => bFila(x.d, x.u)).join('')}`;
 }
 function bPinta() {
-  $('busOv').innerHTML = `<div class="hoybox bus"><header><div class="bq"><span>🔎</span><input id="busQ" type="search" enterkeyhint="search" autocomplete="off" placeholder="Ej.: zapata 5 C" value="${esc(BQ.q)}"></div><button class="b" data-hx>Cerrar ✕</button></header>
-  <div class="bch">${NIVS.map(([k, t]) => `<button data-bn="${k}" class="${BQ.n === k ? 'on' : ''}">${t}</button>`).join('')}</div><div class="bch">${TIPS.map(([k, t]) => `<button data-bt="${k}" class="${BQ.t === k ? 'on' : ''}">${t}</button>`).join('')}<button data-bs class="${BQ.s ? 'on' : ''}">Solo esta semana</button></div><div class="hbody" id="busL"></div></div>`;
+  const T = BQ.t && BQ.y ? bTipos() : []; const tn = T.find(t => t[0] === BQ.y);
+  $('busOv').innerHTML = `<div class="hoybox bus"><header><div class="bq"><span>🔎</span><input id="busQ" type="search" enterkeyhint="search" autocomplete="off" placeholder="${BQ.y ? 'Eje, por ejemplo: 5 C' : 'Ej.: zapata 5 C'}" value="${esc(BQ.q)}"></div><button class="b" data-hx>Cerrar ✕</button></header>
+  ${BQ.t ? `<div class="bmig"><button class="b" data-bk>‹ Volver</button><b>${DIN[BQ.t]}${BQ.y ? ' › ' + esc((tn || [])[1] || '') : ''}</b></div>` : ''}
+  <div class="bch"><button data-bs class="${BQ.s ? 'on' : ''}">${BQ.s ? '✓ ' : ''}Solo esta semana</button>${NIVS.map(([k, t]) => `<button data-bn="${k}" class="${BQ.n === k ? 'on' : ''}">${t}</button>`).join('')}</div><div class="hbody" id="busL"></div></div>`;
   $('busOv').hidden = false; bLista(); $('busQ').addEventListener('input', e => { BQ.q = e.target.value; bLista(); });
 }
-$('btnBus').addEventListener('click', () => { bPinta(); $('busQ').focus(); });
+$('btnBus').addEventListener('click', () => { BQ.q = ''; bPinta(); if (!COARSE) $('busQ').focus(); });
 $('busOv').addEventListener('click', e => {
   if (e.target === $('busOv') || e.target.closest('[data-hx]')) { $('busOv').hidden = true; return; } const b = e.target.closest('button'); if (!b) return; const s = b.dataset;
-  if ('bn' in s) { BQ.n = BQ.n === s.bn ? '' : s.bn; bPinta(); } else if ('bt' in s) { BQ.t = s.bt; bPinta(); } else if ('bs' in s) { BQ.s = !BQ.s; bPinta(); } else if ('bej' in s) { BQ.q = s.bej; bPinta(); }
+  if ('bn' in s) { BQ.n = BQ.n === s.bn ? '' : s.bn; bPinta(); } else if ('bt' in s) { BQ.t = s.bt; BQ.y = ''; BQ.q = ''; bPinta(); } else if ('by' in s) { BQ.y = s.by; BQ.q = ''; bPinta(); } else if ('bk' in s) { if (BQ.y) BQ.y = ''; else BQ.t = ''; BQ.q = ''; bPinta(); } else if ('bs' in s) { BQ.s = !BQ.s; bPinta(); }
   else if (s.bid || s.b3) { const id = s.bid || s.b3, u = +s.bu; BREC = [[id, u], ...BREC.filter(x => x[0] !== id || x[1] !== u)].slice(0, 6); try { localStorage.setItem('ito-brec', JSON.stringify(BREC)); } catch (x) {}
     $('busOv').hidden = true; if (FINAL) $('mW').click(); if (!inDisc(DEF[id])) setDisc('ALL', true);
     if (s.bid) { pop = { id, u }; renderPop(true); applyVisual(); $('upop').scrollTop = 0; }
